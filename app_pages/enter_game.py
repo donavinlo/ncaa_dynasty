@@ -1,0 +1,211 @@
+import pandas as pd
+import streamlit as st
+
+from dynasty import domain, queries, repo, ui
+
+conn = ui.conn()
+season = ui.require_season(conn)
+sid = int(season.season_id)
+my_team_id = int(season.my_team_id)
+st.title(f"Enter game · {season.year}")
+
+# ---------------------------------------------------------------------------
+# Pick a game
+# ---------------------------------------------------------------------------
+games = queries.games(conn, sid)
+game_ids = [None] + games["game_id"].astype(int).tolist()
+labels = {None: "➕ New game"}
+for _, g in games.iterrows():
+    at = {"home": "vs", "away": "@", "neutral": "vs (N)"}[g.location]
+    score = f"{g.result} {int(g.my_score)}-{int(g.opp_score)}" if pd.notna(g.result) else "not played"
+    labels[int(g.game_id)] = f"Week {g.week}: {at} {g.opponent} ({score})"
+
+if "_select_game" in st.session_state:
+    st.session_state["game_pick"] = st.session_state.pop("_select_game")
+if st.session_state.get("game_pick") not in game_ids:
+    st.session_state["game_pick"] = None
+game_id = st.selectbox("Game", game_ids, format_func=labels.get, key="game_pick")
+
+# ---------------------------------------------------------------------------
+# Game header (result)
+# ---------------------------------------------------------------------------
+teams = queries.teams(conn)
+opps = teams[teams.team_id != my_team_id]
+opp_names = dict(zip(opps.team_id.astype(int), opps.name))
+g = queries.game(conn, game_id) if game_id else {}
+next_week = int(games.week.max()) + 1 if not games.empty else 1
+
+
+def _index(options, value):
+    return options.index(value) if value in options else None
+
+
+with st.form(f"game_form_{game_id}"):
+    c = st.columns(4)
+    week = c[0].number_input("Week", min_value=0, max_value=25, step=1, value=g.get("week", min(next_week, 25)))
+    opp_options = list(opp_names)
+    opp = c[1].selectbox("Opponent", opp_options, index=_index(opp_options, g.get("opponent_team_id")),
+                         format_func=opp_names.get, placeholder="Choose…")
+    new_opp = c[1].text_input("…or add a new opponent", placeholder="Team name")
+    location = c[2].selectbox("Location", domain.LOCATIONS, index=_index(domain.LOCATIONS, g.get("location", "home")))
+    game_type = c[3].selectbox("Game type", domain.GAME_TYPES,
+                               index=_index(domain.GAME_TYPES, g.get("game_type", "regular")))
+    is_conf = c[3].checkbox("Conference game", value=bool(g.get("is_conference_game", 0)))
+
+    c = st.columns(4)
+    my_score = c[0].number_input(f"{season.my_team} score", min_value=0, step=1, value=g.get("my_score"),
+                                 placeholder="blank = not played")
+    opp_score = c[1].number_input("Opponent score", min_value=0, step=1, value=g.get("opp_score"))
+    overtimes = c[2].number_input("Overtimes", min_value=0, max_value=10, step=1, value=g.get("overtimes", 0))
+    my_rank = c[3].number_input("Your AP rank going in", min_value=1, max_value=25, step=1,
+                                value=g.get("my_rank"), placeholder="blank = unranked")
+    notes = st.text_input("Notes", value=g.get("notes") or "")
+    submitted = st.form_submit_button("Save game", type="primary")
+
+if submitted:
+    opp_id = repo.add_team(conn, new_opp) if new_opp.strip() else opp
+    if opp_id is None:
+        st.error("Pick an opponent or type a new one.")
+    else:
+        try:
+            gid = repo.save_game(conn, sid, {
+                "week": week, "opponent_team_id": opp_id, "location": location, "game_type": game_type,
+                "is_conference_game": is_conf, "my_score": my_score, "opp_score": opp_score,
+                "overtimes": overtimes, "my_rank": my_rank, "notes": notes,
+            }, game_id)
+        except Exception as e:  # noqa: BLE001
+            st.error(f"Couldn't save. Is there already a game in week {week}? ({e})")
+        else:
+            st.session_state["_select_game"] = gid
+            ui.saved("Game saved.")
+
+if game_id is None:
+    st.info("Save the game first, then you can enter scouting, team, and player stats.")
+    st.stop()
+
+# ---------------------------------------------------------------------------
+# Detail tabs
+# ---------------------------------------------------------------------------
+cat_list = list(domain.CATEGORIES.values())
+tabs = st.tabs(["Opponent scouting", "Team stats", *[c.label for c in cat_list]])
+
+# --- Opponent scouting ------------------------------------------------------
+with tabs[0]:
+    sc = queries.scouting(conn, game_id)
+    st.caption("The opponent's numbers **entering** this game (season to date), from the schedule/stats screens.")
+    with st.form(f"scouting_{game_id}"):
+        values = {}
+        groups: dict[str, list[domain.Field]] = {}
+        for f in domain.SCOUTING_FIELDS:
+            groups.setdefault(f.group, []).append(f)
+        for group, fields in groups.items():
+            st.markdown(f"**{group}**")
+            cols = st.columns(6)
+            for col, f in zip(cols, fields):
+                current = sc.get(f.name)
+                key = f"sc_{game_id}_{f.name}"
+                if f.kind == "int":
+                    values[f.name] = col.number_input(f.label, min_value=0, step=1, value=current, key=key)
+                elif f.kind == "text":
+                    values[f.name] = col.text_input(f.label, value=current or "", key=key)
+                else:
+                    options = domain.OFFENSE_STYLES if f.kind == "offense_style" else domain.DEFENSE_STYLES
+                    if current and current not in options:
+                        options = [*options, current]
+                    values[f.name] = col.selectbox(
+                        f.label, options, index=_index(options, current), key=key,
+                        accept_new_options=True, placeholder="Pick or type…",
+                    )
+        if st.form_submit_button("Save scouting", type="primary"):
+            try:
+                repo.save_scouting(conn, game_id, values)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't save: {e}")
+            else:
+                ui.saved("Scouting saved.")
+
+# --- Team stats ---------------------------------------------------------------
+with tabs[1]:
+    ts = queries.team_stats(conn, game_id)
+    df = pd.DataFrame({
+        "stat": [label for _, label in domain.TEAM_STATS],
+        "my": [ts["my"].get(name) for name, _ in domain.TEAM_STATS],
+        "opp": [ts["opp"].get(name) for name, _ in domain.TEAM_STATS],
+    })
+    df["my"] = pd.to_numeric(df["my"], errors="coerce")
+    df["opp"] = pd.to_numeric(df["opp"], errors="coerce")
+    editor_key = f"team_stats_{game_id}"
+    with st.form(f"team_form_{game_id}"):
+        edited = st.data_editor(
+            df, hide_index=True, disabled=["stat"], key=editor_key, height=35 * (len(df) + 1) + 3,
+            column_config={
+                "stat": st.column_config.TextColumn("Stat"),
+                "my": st.column_config.NumberColumn(season.my_team, step=1, format="%d"),
+                "opp": st.column_config.NumberColumn("Opponent", step=1, format="%d"),
+            },
+        )
+        c1, c2 = st.columns(2)
+        my_top = c1.text_input("Your time of possession (MM:SS)",
+                               value=domain.format_mmss(ts["my"].get("possession_seconds")))
+        opp_top = c2.text_input("Opponent time of possession (MM:SS)",
+                                value=domain.format_mmss(ts["opp"].get("possession_seconds")))
+        if st.form_submit_button("Save team stats", type="primary"):
+            try:
+                tops = {"my": domain.parse_mmss(my_top), "opp": domain.parse_mmss(opp_top)}
+                for side in ("my", "opp"):
+                    data = {name: edited.loc[i, side] for i, (name, _) in enumerate(domain.TEAM_STATS)}
+                    repo.save_team_stats(conn, game_id, side, data, tops[side])
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't save: {e}")
+            else:
+                ui.saved("Team stats saved.", editor_key)
+
+# --- Player box scores ------------------------------------------------------
+label_to_id = queries.roster_labels(conn, sid)
+for tab, cat in zip(tabs[2:], cat_list):
+    with tab:
+        if not label_to_id:
+            st.warning("Add players on the **Roster** page before entering player stats.")
+            continue
+        existing = queries.player_game_stats(conn, cat.key, game_id)
+        id_to_label = {v: k for k, v in label_to_id.items()}
+        options = dict(label_to_id)
+        for _, r in existing.iterrows():  # a player who was later removed from the roster
+            if int(r.player_id) not in id_to_label:
+                lbl = f"{r['name']} (not on roster)"
+                id_to_label[int(r.player_id)] = lbl
+                options[lbl] = int(r.player_id)
+        df = existing.assign(player=existing.player_id.map(id_to_label))[["player", *cat.column_names]]
+        df["player"] = df["player"].astype(object)
+        for c in cat.column_names:
+            df[c] = pd.to_numeric(df[c], errors="coerce").astype(float)
+
+        editor_key = f"{cat.key}_{game_id}"
+        with st.form(f"form_{editor_key}"):
+            edited = st.data_editor(
+                df, num_rows="dynamic", hide_index=True, key=editor_key,
+                column_config={
+                    "player": st.column_config.SelectboxColumn("Player", options=list(options), required=True,
+                                                               width="large"),
+                    **{c.name: st.column_config.NumberColumn(
+                        c.label, step=0.5 if c.is_float else 1, format="%.1f" if c.is_float else "%d")
+                       for c in cat.columns},
+                },
+            )
+            st.caption("Blank cells count as 0. Add a row per player with stats in this category.")
+            if st.form_submit_button(f"Save {cat.label.lower()}", type="primary"):
+                rows = edited.dropna(subset=["player"]).assign(player_id=lambda d: d.player.map(options))
+                try:
+                    n = repo.replace_player_game_stats(conn, cat.key, game_id, rows)
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Couldn't save: {e}")
+                else:
+                    ui.saved(f"Saved {n} {cat.label.lower()} rows.", editor_key)
+
+# ---------------------------------------------------------------------------
+with st.expander("Delete this game"):
+    st.warning("Deletes the game and every stat entered for it.")
+    if st.button("Delete game", type="secondary"):
+        repo.delete_game(conn, game_id)
+        st.session_state["_select_game"] = None
+        ui.saved("Game deleted.")

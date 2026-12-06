@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- ncaa_dynasty ---
+# Local database + backups (see README "Where your data lives")
+data/
+# Per-machine settings (DB path differs between Mac and Windows)
+local_settings.toml
+.DS_Store
