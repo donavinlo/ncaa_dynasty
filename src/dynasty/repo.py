@@ -49,38 +49,84 @@ def _upsert(conn: sqlite3.Connection, table: str, keys: Mapping[str, Any], value
 # ---------------------------------------------------------------------------
 # Teams & seasons
 # ---------------------------------------------------------------------------
+def _ensure_team_in_year(conn: sqlite3.Connection, team_id: int, year: int) -> None:
+    """Put a team on a year's list (keeping its most recent conference) if it isn't already."""
+    conn.execute(
+        """INSERT OR IGNORE INTO team_season (team_id, year, conference)
+           VALUES (?, ?, (SELECT conference FROM team_season WHERE team_id = ?
+                          ORDER BY year DESC LIMIT 1))""",
+        (team_id, year, team_id),
+    )
+
+
+def _latest_year(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT MAX(year) FROM (SELECT year FROM season UNION ALL SELECT year FROM team_season)")
+    return row.fetchone()[0] or db.TEAM_CATALOG_YEAR
+
+
 def add_team(
     conn: sqlite3.Connection, name: str, conference: str | None = None,
     year: int | None = None, is_custom: bool = True,
 ) -> int:
-    """Return the team's id, creating it (as a custom team by default) if the name is new.
-    year defaults to the latest season in the dynasty, else the catalog year."""
+    """Return the team's id, creating it (as a custom team by default) if the name is new,
+    and put it on `year`'s team list (default: the latest year in the dynasty)."""
     name = clean(name)
     if not name:
         raise ValueError("Team name is required.")
-    if year is None:
-        latest = conn.execute("SELECT MAX(year) FROM season").fetchone()[0]
-        year = latest or db.TEAM_CATALOG_YEAR
+    year = int(year) if year is not None else _latest_year(conn)
     with conn:
-        conn.execute(
-            "INSERT INTO team (name, year, conference, is_custom) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT (name) DO UPDATE SET conference = COALESCE(team.conference, excluded.conference)",
-            (name, int(year), clean(conference), int(bool(is_custom))),
-        )
-    return conn.execute("SELECT team_id FROM team WHERE name = ?", (name,)).fetchone()[0]
+        conn.execute("INSERT INTO team (name, is_custom) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+                     (name, int(bool(is_custom))))
+        team_id = conn.execute("SELECT team_id FROM team WHERE name = ?", (name,)).fetchone()[0]
+        _ensure_team_in_year(conn, team_id, year)
+        if clean(conference):
+            conn.execute(
+                "UPDATE team_season SET conference = COALESCE(conference, ?) WHERE team_id = ? AND year = ?",
+                (clean(conference), team_id, year),
+            )
+    return team_id
 
 
 def update_teams(conn: sqlite3.Connection, df: pd.DataFrame) -> None:
+    """Apply the Teams editor. Rows are team-years: name changes apply to the team in every
+    year, conference changes only to that row's year."""
     with conn:
         for r in df.to_dict("records"):
-            if clean(r.get("name")) is None:
+            name = clean(r.get("name"))
+            if name is None:
                 raise ValueError("Team name can't be blank.")
-            if _int(r.get("year")) is None:
-                raise ValueError(f"{r['name']}: year can't be blank.")
-            conn.execute(
-                "UPDATE team SET name = ?, conference = ?, year = ? WHERE team_id = ?",
-                (clean(r["name"]), clean(r.get("conference")), _int(r["year"]), int(r["team_id"])),
-            )
+            tid, year = int(r["team_id"]), int(r["year"])
+            conn.execute("UPDATE team SET name = ? WHERE team_id = ?", (name, tid))
+            conn.execute("UPDATE team_season SET conference = ? WHERE team_id = ? AND year = ?",
+                         (clean(r.get("conference")), tid, year))
+
+
+def copy_teams_to_year(conn: sqlite3.Connection, from_year: int, to_year: int) -> int:
+    """Add every team on from_year's list to to_year with the same conference.
+    Teams already on to_year's list are left alone, so it's safe to run twice."""
+    if int(from_year) == int(to_year):
+        raise ValueError("Pick two different years.")
+    with conn:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO team_season (team_id, year, conference) "
+            "SELECT team_id, ?, conference FROM team_season WHERE year = ?",
+            (int(to_year), int(from_year)),
+        )
+    return cur.rowcount
+
+
+def remove_team_from_year(conn: sqlite3.Connection, team_id: int, year: int) -> None:
+    """Take a team off one year's list. Refused if you coach it or played it that year."""
+    used = conn.execute(
+        """SELECT 1 FROM season s WHERE s.year = ? AND (s.my_team_id = ? OR EXISTS (
+               SELECT 1 FROM game g WHERE g.season_id = s.season_id AND g.opponent_team_id = ?))""",
+        (int(year), int(team_id), int(team_id)),
+    ).fetchone()
+    if used:
+        name = conn.execute("SELECT name FROM team WHERE team_id = ?", (team_id,)).fetchone()[0]
+        raise ValueError(f"{name} is in your {year} season (your team or an opponent), so it can't be removed.")
+    with conn:
+        conn.execute("DELETE FROM team_season WHERE team_id = ? AND year = ?", (int(team_id), int(year)))
 
 
 def create_season(conn: sqlite3.Connection, year: int, my_team_id: int, head_coach: str | None = None) -> int:
@@ -89,6 +135,7 @@ def create_season(conn: sqlite3.Connection, year: int, my_team_id: int, head_coa
             "INSERT INTO season (year, my_team_id, head_coach) VALUES (?, ?, ?)",
             (int(year), int(my_team_id), clean(head_coach)),
         )
+        _ensure_team_in_year(conn, int(my_team_id), int(year))
     return cur.lastrowid
 
 
@@ -267,7 +314,10 @@ def save_game(conn: sqlite3.Connection, season_id: int, data: Mapping[str, Any],
     values = {k: clean(data.get(k)) for k in GAME_FIELDS}
     values["is_conference_game"] = int(bool(values["is_conference_game"]))
     values["overtimes"] = values["overtimes"] or 0
+    year = conn.execute("SELECT year FROM season WHERE season_id = ?", (season_id,)).fetchone()[0]
     with conn:
+        if values["opponent_team_id"] is not None:
+            _ensure_team_in_year(conn, int(values["opponent_team_id"]), year)
         if game_id is None:
             cols = ["season_id", *GAME_FIELDS]
             cur = conn.execute(

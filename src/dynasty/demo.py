@@ -185,6 +185,7 @@ def build(path: Path, seed: int = 27) -> Path:
     repo.save_roster(conn, s1, pd.DataFrame(roster), [])
     _play_season(conn, rng, s1, opp_ids)
 
+    repo.copy_teams_to_year(conn, 2026, 2027)
     s2 = repo.create_season(conn, 2027, my_team, "Coach Demo")
     repo.rollover_roster(conn, s1, s2)
     # Refill any position group that lost its seniors with freshmen.

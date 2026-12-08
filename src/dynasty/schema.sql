@@ -2,7 +2,8 @@
 -- NCAA Dynasty Tracker — SQLite schema
 --
 -- Grain cheat-sheet
---   team                     1 row per school: the game's 138 FBS teams + your custom teams
+--   team                     1 row per school, ever: the game's 138 FBS teams + your custom teams
+--   team_season              1 row per team per year (conference that year)
 --   season                   1 row per dynasty year; my_team_id = school you coached that year
 --   player                   1 row per person, EVER  (stable id = lineage across seasons)
 --   player_season            1 row per player per season (position/class/OVR snapshot)
@@ -18,16 +19,23 @@
 -- every app start. Season/career totals are computed in queries.py, not stored.
 -- =====================================================================
 
--- Every FBS team in the game (seeded from teams_ncaa27.csv) plus your custom teams.
--- year = first season the team exists in your dynasty (2026 for the College Football 27 list).
--- team_id is stable across seasons, so opponent history joins on it.
+-- team: one row per school, EVER (stable team_id, like player). The game's FBS teams are
+-- seeded from teams_ncaa27.csv; is_custom = 1 for teams you add yourself.
 CREATE TABLE IF NOT EXISTS team (
     team_id     INTEGER PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
-    year        INTEGER NOT NULL,
-    conference  TEXT,
     is_custom   INTEGER NOT NULL DEFAULT 0 CHECK (is_custom IN (0, 1))
 );
+
+-- team_season: which teams exist in a given year, and their conference that year.
+-- Copy a whole year forward with "Copy teams to next year" (repo.copy_teams_to_year).
+CREATE TABLE IF NOT EXISTS team_season (
+    team_id     INTEGER NOT NULL REFERENCES team(team_id) ON DELETE CASCADE,
+    year        INTEGER NOT NULL,
+    conference  TEXT,
+    PRIMARY KEY (team_id, year)
+);
+CREATE INDEX IF NOT EXISTS ix_team_season_year ON team_season(year);
 
 CREATE TABLE IF NOT EXISTS season (
     season_id   INTEGER PRIMARY KEY,

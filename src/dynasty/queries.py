@@ -24,8 +24,34 @@ def _to_numeric(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Reference data
 # ---------------------------------------------------------------------------
-def teams(conn: sqlite3.Connection) -> pd.DataFrame:
-    return read_df(conn, "SELECT team_id, name, year, conference, is_custom FROM team ORDER BY name")
+def teams(conn: sqlite3.Connection, year: int | None = None) -> pd.DataFrame:
+    """Team-years: one row per team per year it's on the list (team_id, name, year, conference, is_custom).
+    With year, just that year's teams."""
+    where, params = ("WHERE ts.year = ?", (int(year),)) if year is not None else ("", ())
+    df = read_df(
+        conn,
+        f"""SELECT t.team_id, t.name, ts.year, ts.conference, t.is_custom
+            FROM team_season ts JOIN team t ON t.team_id = ts.team_id
+            {where} ORDER BY ts.year DESC, t.name""",
+        params,
+    )
+    return df.sort_values(["year", "name"], ascending=[False, True]) if year is None else df.sort_values("name")
+
+
+def all_teams(conn: sqlite3.Connection) -> pd.DataFrame:
+    """One row per team ever, with its most recent year and conference."""
+    return read_df(
+        conn,
+        """SELECT t.team_id, t.name, ts.year, ts.conference, t.is_custom
+           FROM team t
+           LEFT JOIN team_season ts ON ts.team_id = t.team_id
+                AND ts.year = (SELECT MAX(year) FROM team_season WHERE team_id = t.team_id)
+           ORDER BY t.name""",
+    )
+
+
+def team_years(conn: sqlite3.Connection) -> list[int]:
+    return [r[0] for r in conn.execute("SELECT DISTINCT year FROM team_season ORDER BY year")]
 
 
 def team_label(row) -> str:
@@ -36,8 +62,10 @@ def team_label(row) -> str:
     return f"{row['name']} · {tag}" if tag else row["name"]
 
 
-def team_labels(conn: sqlite3.Connection) -> dict[int, str]:
-    return {int(r.team_id): team_label(r) for _, r in teams(conn).iterrows()}
+def team_labels(conn: sqlite3.Connection, year: int | None = None) -> dict[int, str]:
+    """team_id -> label for a year's teams (or every team, labelled with its latest conference)."""
+    df = teams(conn, year) if year is not None else all_teams(conn)
+    return {int(r.team_id): team_label(r) for _, r in df.iterrows()}
 
 
 def seasons(conn: sqlite3.Connection) -> pd.DataFrame:
@@ -277,7 +305,7 @@ def games(conn: sqlite3.Connection, season_id: int | None = None) -> pd.DataFram
     df = read_df(
         conn,
         f"""SELECT g.game_id, g.season_id, se.year, g.week, g.game_type, g.location, g.is_conference_game,
-                   opp.name AS opponent, opp.conference AS opp_conference,
+                   opp.name AS opponent, opp_ts.conference AS opp_conference,
                    g.my_rank, g.my_score, g.opp_score, g.overtimes, g.notes,
                    CASE WHEN g.my_score IS NULL OR g.opp_score IS NULL THEN NULL
                         WHEN g.my_score > g.opp_score THEN 'W'
@@ -287,6 +315,7 @@ def games(conn: sqlite3.Connection, season_id: int | None = None) -> pd.DataFram
             FROM game g
             JOIN season se ON se.season_id = g.season_id
             JOIN team opp ON opp.team_id = g.opponent_team_id
+            LEFT JOIN team_season opp_ts ON opp_ts.team_id = g.opponent_team_id AND opp_ts.year = se.year
             LEFT JOIN game_opponent_scouting sc ON sc.game_id = g.game_id
             {where}
             ORDER BY se.year, g.week""",

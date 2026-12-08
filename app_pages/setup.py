@@ -9,53 +9,76 @@ st.title("Setup")
 tab_teams, tab_seasons, tab_backup = st.tabs(["Teams", "Seasons", "Backup"])
 
 with tab_teams:
-    teams = queries.teams(conn)
-    catalog_n = int((teams.is_custom == 0).sum())
     st.caption(
-        f"All {catalog_n} FBS teams from College Football 27 are preloaded. Add a **custom team** for anything "
-        "else: a Team Builder school, an FCS opponent, or a renamed program. You can also add opponents on the "
-        "fly when entering a game."
+        "Each year has its own team list. The 138 FBS teams from College Football 27 are preloaded for "
+        f"{db.TEAM_CATALOG_YEAR}. When a season ends, copy the list to the next year, then edit conferences "
+        "or add teams for realignment. A team keeps one ID across years, so its history stays linked."
     )
+    years = queries.team_years(conn)
+    season_years = queries.seasons(conn).year.astype(int).tolist()
+    latest = max(years) if years else db.TEAM_CATALOG_YEAR
+
+    # --- Copy a year's list forward ------------------------------------------
+    with st.container(border=True):
+        st.markdown("**Copy teams to a new year**")
+        c1, c2, c3 = st.columns([1, 1, 1], vertical_alignment="bottom")
+        from_year = c1.selectbox("From", years[::-1], key="copy_from") if years else None
+        to_year = c2.number_input("To", min_value=2000, max_value=2200, step=1, value=latest + 1, key="copy_to")
+        if c3.button(f"Copy all {from_year} teams to {int(to_year)}", type="primary", disabled=from_year is None):
+            try:
+                n = repo.copy_teams_to_year(conn, from_year, int(to_year))
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                st.session_state["teams_year"] = int(to_year)
+                ui.saved(f"Copied {n} teams to {int(to_year)}." if n else f"{int(to_year)} already had every team.")
+
+    # --- Pick a year to view / edit -------------------------------------------
+    if years and st.session_state.get("teams_year") not in years:
+        st.session_state["teams_year"] = latest
+    year = st.segmented_control("Year", years, key="teams_year") if years else latest
+    year = year or latest
+    teams = queries.teams(conn, year)
+
     with st.form("add_team", clear_on_submit=True):
-        st.markdown("**Add a custom team**")
-        c1, c2, c3 = st.columns(3)
+        st.markdown(f"**Add a custom team to {year}**")
+        st.caption("A Team Builder school, an FCS opponent, or a program new to the game. "
+                   "Typing the name of an existing team adds that team to this year instead.")
+        c1, c2 = st.columns(2)
         name = c1.text_input("Team name")
-        conferences = sorted(teams.conference.dropna().unique())
+        conferences = sorted(queries.teams(conn).conference.dropna().unique())
         conference = c2.selectbox("Conference (optional)", conferences, index=None, accept_new_options=True,
                                   placeholder="Pick or type…")
-        latest_year = queries.seasons(conn).year.max()
-        year = c3.number_input("First season", min_value=2000, max_value=2200, step=1,
-                               value=int(latest_year) if pd.notna(latest_year) else db.TEAM_CATALOG_YEAR)
         if st.form_submit_button("Add team"):
-            if clean_name := (name or "").strip():
-                if clean_name in set(teams.name):
-                    st.error(f"{clean_name} already exists.")
-                else:
-                    repo.add_team(conn, clean_name, conference, year=year, is_custom=True)
-                    ui.saved(f"Added {clean_name}.")
+            if (name or "").strip():
+                repo.add_team(conn, name, conference, year=year, is_custom=True)
+                ui.saved(f"Added {name.strip()} to {year}.")
             else:
                 st.error("Team name is required.")
 
+    st.markdown(f"**Edit {year} teams**")
     c1, c2 = st.columns([1, 2])
-    which = c1.segmented_control("Show", ["All", "Custom", "College Football 27"], default="All")
+    which = c1.segmented_control("Show", ["All", "Custom", "Game teams"], default="All", key="teams_which")
     search = c2.text_input("Search", placeholder="Team or conference", label_visibility="collapsed")
     view = teams
     if which == "Custom":
         view = view[view.is_custom == 1]
-    elif which == "College Football 27":
+    elif which == "Game teams":
         view = view[view.is_custom == 0]
     if search:
         hit = view.name.str.contains(search, case=False) | view.conference.fillna("").str.contains(search, case=False)
         view = view[hit]
-    st.caption(f"{len(view)} teams")
+    st.caption(f"{len(view)} of {len(teams)} teams. Renaming a team renames it in every year; "
+               f"a conference change applies to {year} only.")
+    editor_key = f"teams_editor_{year}_{which}_{search}"
     edited = st.data_editor(
-        view.assign(is_custom=view.is_custom.astype(bool)), hide_index=True, disabled=["team_id", "is_custom"],
-        key=f"teams_editor_{which}_{search}",
+        view.assign(is_custom=view.is_custom.astype(bool)), hide_index=True, key=editor_key,
+        disabled=["team_id", "year", "is_custom"],
         column_config={
             "team_id": st.column_config.NumberColumn("ID", format="%d"),
             "name": st.column_config.TextColumn("Team", required=True),
-            "year": st.column_config.NumberColumn("Year", format="%d", step=1, required=True),
-            "conference": st.column_config.TextColumn("Conference"),
+            "year": None,
+            "conference": st.column_config.SelectboxColumn("Conference", options=conferences),
             "is_custom": st.column_config.CheckboxColumn("Custom"),
         },
     )
@@ -63,12 +86,28 @@ with tab_teams:
         try:
             repo.update_teams(conn, edited)
         except Exception as e:  # noqa: BLE001 — surface DB errors (e.g. duplicate name) in the UI
-            st.error(str(e))
+            st.error(f"Couldn't save: {e}")
         else:
-            ui.saved("Teams saved.", f"teams_editor_{which}_{search}")
+            ui.saved("Teams saved.", editor_key)
+
+    with st.expander(f"Remove teams from {year}"):
+        st.caption(f"Takes them off the {year} list only. Teams you coach or played in {year} can't be removed.")
+        labels = {int(r.team_id): queries.team_label(r) for _, r in teams.iterrows()}
+        to_remove = st.multiselect("Teams", list(labels), format_func=labels.get, placeholder="Type to search…")
+        if st.button("Remove", disabled=not to_remove):
+            errors = []
+            for tid in to_remove:
+                try:
+                    repo.remove_team_from_year(conn, tid, year)
+                except ValueError as e:
+                    errors.append(str(e))
+            if errors:
+                st.error("\n\n".join(errors))
+            else:
+                ui.saved(f"Removed {len(to_remove)} team(s) from {year}.")
 
 with tab_seasons:
-    teams = queries.teams(conn)
+    teams = queries.all_teams(conn)
     seasons = queries.seasons(conn)
     if teams.empty:
         st.info("Add your team on the **Teams** tab first.")
@@ -89,6 +128,12 @@ with tab_seasons:
                 "Carry over returning players from the previous season (classes advance, seniors graduate)",
                 value=True, disabled=last is None,
             )
+            team_years = queries.team_years(conn)
+            copy_from = max(team_years) if team_years else None
+            copy_teams = st.checkbox(
+                f"Copy the {copy_from} team list to this year (skips teams already on it)",
+                value=True, disabled=copy_from is None,
+            )
             if st.form_submit_button("Create season", type="primary"):
                 if my_team is None:
                     st.error("Pick the team you coach.")
@@ -99,6 +144,8 @@ with tab_seasons:
                         st.error(f"Couldn't create season (does {year} already exist?): {e}")
                     else:
                         msg = f"Season {year} created."
+                        if copy_teams and copy_from is not None and copy_from != year:
+                            msg += f" Copied {repo.copy_teams_to_year(conn, copy_from, year)} teams."
                         if carry and last is not None:
                             counts = repo.rollover_roster(conn, int(last.season_id), sid)
                             msg += (f" Carried over {counts['carried_over']} players; "

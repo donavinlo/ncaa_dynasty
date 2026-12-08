@@ -29,7 +29,11 @@ game_id = st.selectbox("Game", game_ids, format_func=labels.get, key="game_pick"
 # ---------------------------------------------------------------------------
 # Game header (result)
 # ---------------------------------------------------------------------------
-teams = queries.teams(conn)
+teams = queries.teams(conn, int(season.year))
+if teams[teams.team_id != my_team_id].empty:
+    st.warning(f"There's no {season.year} team list yet. Copy one on **Setup → Teams**. "
+               "Showing every team for now.")
+    teams = queries.all_teams(conn)
 opps = teams[teams.team_id != my_team_id]
 opp_names = {int(r.team_id): queries.team_label(r) for _, r in opps.iterrows()}
 g = queries.game(conn, game_id) if game_id else {}
