@@ -25,7 +25,19 @@ def _to_numeric(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
 # Reference data
 # ---------------------------------------------------------------------------
 def teams(conn: sqlite3.Connection) -> pd.DataFrame:
-    return read_df(conn, "SELECT team_id, name, conference FROM team ORDER BY name")
+    return read_df(conn, "SELECT team_id, name, year, conference, is_custom FROM team ORDER BY name")
+
+
+def team_label(row) -> str:
+    """'Alabama · SEC', or 'My U · custom' for a custom team without a conference."""
+    tag = row["conference"] if isinstance(row["conference"], str) and row["conference"] else None
+    if row["is_custom"]:
+        tag = f"{tag}, custom" if tag else "custom"
+    return f"{row['name']} · {tag}" if tag else row["name"]
+
+
+def team_labels(conn: sqlite3.Connection) -> dict[int, str]:
+    return {int(r.team_id): team_label(r) for _, r in teams(conn).iterrows()}
 
 
 def seasons(conn: sqlite3.Connection) -> pd.DataFrame:

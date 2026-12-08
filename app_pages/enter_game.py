@@ -31,7 +31,7 @@ game_id = st.selectbox("Game", game_ids, format_func=labels.get, key="game_pick"
 # ---------------------------------------------------------------------------
 teams = queries.teams(conn)
 opps = teams[teams.team_id != my_team_id]
-opp_names = dict(zip(opps.team_id.astype(int), opps.name))
+opp_names = {int(r.team_id): queries.team_label(r) for _, r in opps.iterrows()}
 g = queries.game(conn, game_id) if game_id else {}
 next_week = int(games.week.max()) + 1 if not games.empty else 1
 
@@ -45,8 +45,8 @@ with st.form(f"game_form_{game_id}"):
     week = c[0].number_input("Week", min_value=0, max_value=25, step=1, value=g.get("week", min(next_week, 25)))
     opp_options = list(opp_names)
     opp = c[1].selectbox("Opponent", opp_options, index=_index(opp_options, g.get("opponent_team_id")),
-                         format_func=opp_names.get, placeholder="Choose…")
-    new_opp = c[1].text_input("…or add a new opponent", placeholder="Team name")
+                         format_func=opp_names.get, placeholder="Type to search…")
+    new_opp = c[1].text_input("…or add a custom opponent", placeholder="e.g. an FCS team")
     location = c[2].selectbox("Location", domain.LOCATIONS, index=_index(domain.LOCATIONS, g.get("location", "home")))
     game_type = c[3].selectbox("Game type", domain.GAME_TYPES,
                                index=_index(domain.GAME_TYPES, g.get("game_type", "regular")))
@@ -63,7 +63,7 @@ with st.form(f"game_form_{game_id}"):
     submitted = st.form_submit_button("Save game", type="primary")
 
 if submitted:
-    opp_id = repo.add_team(conn, new_opp) if new_opp.strip() else opp
+    opp_id = repo.add_team(conn, new_opp, year=int(season.year)) if new_opp.strip() else opp
     if opp_id is None:
         st.error("Pick an opponent or type a new one.")
     else:

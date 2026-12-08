@@ -1,3 +1,4 @@
+import pandas as pd
 import streamlit as st
 
 from dynasty import config, db, queries, repo, ui
@@ -8,31 +9,63 @@ st.title("Setup")
 tab_teams, tab_seasons, tab_backup = st.tabs(["Teams", "Seasons", "Backup"])
 
 with tab_teams:
-    st.caption("Add your school and any opponent. You can also add opponents on the fly when entering a game.")
-    with st.form("add_team", clear_on_submit=True):
-        c1, c2 = st.columns(2)
-        name = c1.text_input("Team name")
-        conference = c2.text_input("Conference (optional)")
-        if st.form_submit_button("Add team"):
-            try:
-                repo.add_team(conn, name, conference)
-                st.success(f"Added {name}.")
-            except ValueError as e:
-                st.error(str(e))
-
     teams = queries.teams(conn)
-    if not teams.empty:
-        edited = st.data_editor(
-            teams, hide_index=True, disabled=["team_id"], key="teams_editor",
-            column_config={"team_id": st.column_config.NumberColumn("ID")},
-        )
-        if st.button("Save team edits"):
-            try:
-                repo.update_teams(conn, edited)
-            except Exception as e:  # noqa: BLE001 — surface DB errors (e.g. duplicate name) in the UI
-                st.error(str(e))
+    catalog_n = int((teams.is_custom == 0).sum())
+    st.caption(
+        f"All {catalog_n} FBS teams from College Football 27 are preloaded. Add a **custom team** for anything "
+        "else: a Team Builder school, an FCS opponent, or a renamed program. You can also add opponents on the "
+        "fly when entering a game."
+    )
+    with st.form("add_team", clear_on_submit=True):
+        st.markdown("**Add a custom team**")
+        c1, c2, c3 = st.columns(3)
+        name = c1.text_input("Team name")
+        conferences = sorted(teams.conference.dropna().unique())
+        conference = c2.selectbox("Conference (optional)", conferences, index=None, accept_new_options=True,
+                                  placeholder="Pick or type…")
+        latest_year = queries.seasons(conn).year.max()
+        year = c3.number_input("First season", min_value=2000, max_value=2200, step=1,
+                               value=int(latest_year) if pd.notna(latest_year) else db.TEAM_CATALOG_YEAR)
+        if st.form_submit_button("Add team"):
+            if clean_name := (name or "").strip():
+                if clean_name in set(teams.name):
+                    st.error(f"{clean_name} already exists.")
+                else:
+                    repo.add_team(conn, clean_name, conference, year=year, is_custom=True)
+                    ui.saved(f"Added {clean_name}.")
             else:
-                ui.saved("Teams saved.", "teams_editor")
+                st.error("Team name is required.")
+
+    c1, c2 = st.columns([1, 2])
+    which = c1.segmented_control("Show", ["All", "Custom", "College Football 27"], default="All")
+    search = c2.text_input("Search", placeholder="Team or conference", label_visibility="collapsed")
+    view = teams
+    if which == "Custom":
+        view = view[view.is_custom == 1]
+    elif which == "College Football 27":
+        view = view[view.is_custom == 0]
+    if search:
+        hit = view.name.str.contains(search, case=False) | view.conference.fillna("").str.contains(search, case=False)
+        view = view[hit]
+    st.caption(f"{len(view)} teams")
+    edited = st.data_editor(
+        view.assign(is_custom=view.is_custom.astype(bool)), hide_index=True, disabled=["team_id", "is_custom"],
+        key=f"teams_editor_{which}_{search}",
+        column_config={
+            "team_id": st.column_config.NumberColumn("ID", format="%d"),
+            "name": st.column_config.TextColumn("Team", required=True),
+            "year": st.column_config.NumberColumn("Year", format="%d", step=1, required=True),
+            "conference": st.column_config.TextColumn("Conference"),
+            "is_custom": st.column_config.CheckboxColumn("Custom"),
+        },
+    )
+    if st.button("Save team edits"):
+        try:
+            repo.update_teams(conn, edited)
+        except Exception as e:  # noqa: BLE001 — surface DB errors (e.g. duplicate name) in the UI
+            st.error(str(e))
+        else:
+            ui.saved("Teams saved.", f"teams_editor_{which}_{search}")
 
 with tab_seasons:
     teams = queries.teams(conn)
@@ -40,7 +73,7 @@ with tab_seasons:
     if teams.empty:
         st.info("Add your team on the **Teams** tab first.")
     else:
-        names = dict(zip(teams.team_id, teams.name))
+        names = queries.team_labels(conn)
         last = seasons.iloc[-1] if not seasons.empty else None
         with st.form("new_season"):
             st.subheader("Start a season")
@@ -49,7 +82,8 @@ with tab_seasons:
                                    value=int(last.year) + 1 if last is not None else 2026)
             team_ids = teams.team_id.tolist()
             default_idx = team_ids.index(int(last.my_team_id)) if last is not None else None
-            my_team = c2.selectbox("Team you coach", team_ids, index=default_idx, format_func=names.get)
+            my_team = c2.selectbox("Team you coach", team_ids, index=default_idx, format_func=names.get,
+                                   placeholder="Type to search…")
             coach = c3.text_input("Head coach", value=(last.head_coach or "") if last is not None else "")
             carry = st.checkbox(
                 "Carry over returning players from the previous season (classes advance, seniors graduate)",

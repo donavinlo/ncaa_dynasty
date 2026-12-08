@@ -2,7 +2,7 @@
 -- NCAA Dynasty Tracker — SQLite schema
 --
 -- Grain cheat-sheet
---   team                     1 row per school (yours + every opponent)
+--   team                     1 row per school: the game's 138 FBS teams + your custom teams
 --   season                   1 row per dynasty year; my_team_id = school you coached that year
 --   player                   1 row per person, EVER  (stable id = lineage across seasons)
 --   player_season            1 row per player per season (position/class/OVR snapshot)
@@ -18,10 +18,15 @@
 -- every app start. Season/career totals are computed in queries.py, not stored.
 -- =====================================================================
 
+-- Every FBS team in the game (seeded from teams_ncaa27.csv) plus your custom teams.
+-- year = first season the team exists in your dynasty (2026 for the College Football 27 list).
+-- team_id is stable across seasons, so opponent history joins on it.
 CREATE TABLE IF NOT EXISTS team (
     team_id     INTEGER PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
-    conference  TEXT
+    year        INTEGER NOT NULL,
+    conference  TEXT,
+    is_custom   INTEGER NOT NULL DEFAULT 0 CHECK (is_custom IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS season (

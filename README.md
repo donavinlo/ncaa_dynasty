@@ -40,8 +40,8 @@ uv run pytest
 
 ## First-time workflow
 
-1. **Setup → Teams:** add your school. You can add opponents here or while entering a game.
-2. **Setup → Seasons:** create your first season and pick the team you coach.
+1. **Setup → Teams:** all 138 FBS teams from College Football 27 are already loaded, with their conferences. If you coach a school that isn't on the list (a Team Builder school, for example), add it here as a **custom team**. You can add custom opponents, such as FCS teams, here or while entering a game.
+2. **Setup → Seasons:** create your first season and pick the team you coach from the dropdown (type to search).
 3. **Roster:** add your players. Each one gets a permanent `player_id`.
 4. **Enter game**, for each game:
    - Save the result.
@@ -79,6 +79,7 @@ app.py                  Streamlit entry point: sidebar season picker + page navi
 app_pages/              One file per screen (UI only, no SQL)
 src/dynasty/
   schema.sql            The data model. Read this first.
+  teams_ncaa27.csv      The 138 FBS teams in College Football 27 (2026 conferences)
   domain.py             Positions, stat categories, ratings per position, formulas (passer rating, ...)
   queries.py            All reads → DataFrames (game / season / career aggregation)
   repo.py               All writes (one transaction each)
@@ -90,6 +91,7 @@ tests/                  pytest: schema↔config drift, formulas, lineage/rollove
 
 ### Data model in brief
 
+- `team` has one row per school: `team_id`, `name`, `year` (the first season it exists in your dynasty: 2026 for the game's teams, the year you choose for custom teams), `conference` and `is_custom`. The game's team list is `src/dynasty/teams_ncaa27.csv` and is loaded into each database once. `team_id` stays the same across seasons, so an opponent's history joins on it.
 - `player` is a person's permanent identity. `player_season` is one row per season they were on your roster, holding position, class, OVR and dev trait. Together these give a player's lineage across seasons.
 - `game` holds one row per game. `game_opponent_scouting` is the opponent's profile at kickoff. `team_game_stats` has one row for each side (`my` / `opp`).
 - `opp_key_player` holds one row per (game, role, slot), where role is passer / rusher / receiver / defender and slot 1 is their leader. It stores name, position, class, OVR, season-to-date stats, and `vs_*` columns for that player's line against you. `queries.games` flattens the leaders onto each game row as `opp_top_passer_*`, `opp_top_rusher_*`, `opp_top_rec_by_catches_*`, `opp_top_rec_by_yards_*` and so on. `queries.opp_key_players` returns the long table.

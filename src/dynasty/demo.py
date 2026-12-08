@@ -15,15 +15,9 @@ import pandas as pd
 
 from . import config, db, domain, repo
 
-MY_TEAM = "Demo State"
-OPPONENTS = [
-    ("Riverside Tech", "Demo Conference"), ("Northern Plains", "Demo Conference"),
-    ("Coastal A&M", "Demo Conference"), ("Ironwood", "Demo Conference"),
-    ("Lakeshore", "Demo Conference"), ("Capital City", "Demo Conference"),
-    ("Granite College", "Demo Conference"), ("Pinecrest", "Other Conference"),
-    ("Desert Valley", "Other Conference"), ("Harbor U", "Other Conference"),
-    ("Bayou State", "Other Conference"), ("Mountain State", "Other Conference"),
-]
+MY_TEAM = ("Demo State", "Big Ten")  # a custom team, playing real catalog opponents
+OPPONENTS = ["Ohio State", "Michigan", "Penn State", "Oregon", "USC", "Wisconsin",
+             "Iowa", "Nebraska", "Notre Dame", "Boise State", "Toledo", "North Dakota State"]
 FIRST = ["Jalen", "Marcus", "Tyler", "Devon", "Isaiah", "Caleb", "Drew", "Malik", "Trey", "Jordan",
          "Elijah", "Cole", "Andre", "Bryce", "Xavier", "Nate", "Darius", "Luke", "Quinn", "Reggie"]
 LAST = ["Carter", "Hayes", "Brooks", "Mitchell", "Reed", "Coleman", "Price", "Foster", "Bennett", "Ward",
@@ -180,8 +174,8 @@ def build(path: Path, seed: int = 27) -> Path:
         path.unlink()
     rng = random.Random(seed)
     conn = db.connect(path)
-    my_team = repo.add_team(conn, MY_TEAM, "Demo Conference")
-    opp_ids = [repo.add_team(conn, n, c) for n, c in OPPONENTS]
+    my_team = repo.add_team(conn, *MY_TEAM, year=2026)
+    opp_ids = [repo.add_team(conn, n) for n in OPPONENTS]
 
     s1 = repo.create_season(conn, 2026, my_team, "Coach Demo")
     roster = [

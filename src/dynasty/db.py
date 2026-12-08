@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 from datetime import datetime
 from importlib import resources
@@ -12,6 +14,11 @@ import pandas as pd
 from . import config
 
 SCHEMA_SQL = resources.files("dynasty").joinpath("schema.sql").read_text(encoding="utf-8")
+
+# The game's team list. Loaded once per database (tracked with PRAGMA user_version).
+TEAM_CATALOG_FILE = "teams_ncaa27.csv"
+TEAM_CATALOG_YEAR = 2026
+TEAMS_SEEDED_VERSION = 1
 
 
 def connect(path: str | Path | None = None) -> sqlite3.Connection:
@@ -38,7 +45,36 @@ _LEGACY_LEADERS = {
 }
 
 
+def team_catalog() -> list[dict[str, str]]:
+    text = resources.files("dynasty").joinpath(TEAM_CATALOG_FILE).read_text(encoding="utf-8")
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def _seed_teams(conn: sqlite3.Connection) -> None:
+    """Add the game's teams. A team you already created under the same name keeps its
+    id (so its games stay linked) and becomes a catalog team."""
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= TEAMS_SEEDED_VERSION:
+        return
+    with conn:
+        conn.executemany(
+            "INSERT INTO team (name, year, conference, is_custom) VALUES (?, ?, ?, 0) "
+            "ON CONFLICT (name) DO UPDATE SET is_custom = 0, "
+            "conference = COALESCE(team.conference, excluded.conference)",
+            [(t["name"], TEAM_CATALOG_YEAR, t["conference"]) for t in team_catalog()],
+        )
+        conn.execute(f"PRAGMA user_version = {TEAMS_SEEDED_VERSION}")
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
+    team_cols = {r["name"] for r in conn.execute("PRAGMA table_info(team)")}
+    if "year" not in team_cols:
+        # Teams created before the catalog existed are custom teams.
+        with conn:
+            conn.execute(f"ALTER TABLE team ADD COLUMN year INTEGER NOT NULL DEFAULT {TEAM_CATALOG_YEAR}")
+            conn.execute("ALTER TABLE team ADD COLUMN is_custom INTEGER NOT NULL DEFAULT 1 "
+                         "CHECK (is_custom IN (0, 1))")
+    _seed_teams(conn)
+
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(game_opponent_scouting)")}
     if "top_passer_name" not in cols:
         return

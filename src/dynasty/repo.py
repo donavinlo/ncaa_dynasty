@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 
-from . import domain
+from . import db, domain
 
 
 def clean(v: Any) -> Any:
@@ -49,15 +49,23 @@ def _upsert(conn: sqlite3.Connection, table: str, keys: Mapping[str, Any], value
 # ---------------------------------------------------------------------------
 # Teams & seasons
 # ---------------------------------------------------------------------------
-def add_team(conn: sqlite3.Connection, name: str, conference: str | None = None) -> int:
+def add_team(
+    conn: sqlite3.Connection, name: str, conference: str | None = None,
+    year: int | None = None, is_custom: bool = True,
+) -> int:
+    """Return the team's id, creating it (as a custom team by default) if the name is new.
+    year defaults to the latest season in the dynasty, else the catalog year."""
     name = clean(name)
     if not name:
         raise ValueError("Team name is required.")
+    if year is None:
+        latest = conn.execute("SELECT MAX(year) FROM season").fetchone()[0]
+        year = latest or db.TEAM_CATALOG_YEAR
     with conn:
         conn.execute(
-            "INSERT INTO team (name, conference) VALUES (?, ?) "
-            "ON CONFLICT (name) DO UPDATE SET conference = COALESCE(excluded.conference, team.conference)",
-            (name, clean(conference)),
+            "INSERT INTO team (name, year, conference, is_custom) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (name) DO UPDATE SET conference = COALESCE(team.conference, excluded.conference)",
+            (name, int(year), clean(conference), int(bool(is_custom))),
         )
     return conn.execute("SELECT team_id FROM team WHERE name = ?", (name,)).fetchone()[0]
 
@@ -67,9 +75,11 @@ def update_teams(conn: sqlite3.Connection, df: pd.DataFrame) -> None:
         for r in df.to_dict("records"):
             if clean(r.get("name")) is None:
                 raise ValueError("Team name can't be blank.")
+            if _int(r.get("year")) is None:
+                raise ValueError(f"{r['name']}: year can't be blank.")
             conn.execute(
-                "UPDATE team SET name = ?, conference = ? WHERE team_id = ?",
-                (clean(r["name"]), clean(r.get("conference")), int(r["team_id"])),
+                "UPDATE team SET name = ?, conference = ?, year = ? WHERE team_id = ?",
+                (clean(r["name"]), clean(r.get("conference")), _int(r["year"]), int(r["team_id"])),
             )
 
 
