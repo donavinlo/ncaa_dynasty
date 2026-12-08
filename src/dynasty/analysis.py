@@ -19,6 +19,8 @@ SPLIT_DIMENSIONS: dict[str, str] = {
     "Opponent SOS rank": "dim_sos_bucket",
     "Opponent defense OVR": "dim_def_ovr_bucket",
     "Opponent offense OVR": "dim_off_ovr_bucket",
+    "Opponent QB OVR": "dim_opp_qb_ovr_bucket",
+    "Opponent top rusher OVR": "dim_opp_rb_ovr_bucket",
     "Location": "location",
     "Game type": "game_type",
     "Season": "year",
@@ -41,6 +43,9 @@ def add_dimensions(games: pd.DataFrame) -> pd.DataFrame:
         df[dst] = df[src].map(domain.rank_bucket)
     df["dim_def_ovr_bucket"] = df["opp_defense_overall"].map(domain.overall_bucket)
     df["dim_off_ovr_bucket"] = df["opp_offense_overall"].map(domain.overall_bucket)
+    for src, dst in [("opp_top_passer_overall", "dim_opp_qb_ovr_bucket"),
+                     ("opp_top_rusher_overall", "dim_opp_rb_ovr_bucket")]:
+        df[dst] = df[src].map(domain.overall_bucket) if src in df else "Unknown"
     return df
 
 
@@ -72,17 +77,30 @@ def split_summary(games: pd.DataFrame, by: str) -> pd.DataFrame:
 
 
 def threat_comparison(games: pd.DataFrame) -> pd.DataFrame:
-    """Opponent's top passer/rusher per-game average entering the game vs. what their team did against us."""
+    """Opponent's top passer / rusher / receiver: yards per game entering vs. yards against us.
+
+    Uses the player's own "vs us" line when entered. For the passer and rusher it falls back
+    to their team's pass/rush yards against us; *_src says which one was used.
+    """
     df = games[games["result"].notna()].copy()
-    gp = (df["opp_wins"].fillna(0) + df["opp_losses"].fillna(0)).where(lambda s: s > 0)
-    df["passer_ypg_entering"] = (df["top_passer_yds"] / gp).round(1)
-    df["rusher_ypg_entering"] = (df["top_rusher_yds"] / gp).round(1)
-    df["pass_yds_vs_us"] = df["opp_pass_yards"]
-    df["rush_yds_vs_us"] = df["opp_rush_yards"]
-    df["pass_diff"] = df["pass_yds_vs_us"] - df["passer_ypg_entering"]
-    df["rush_diff"] = df["rush_yds_vs_us"] - df["rusher_ypg_entering"]
-    return df[[
-        "year", "week", "opponent", "result",
-        "top_passer_name", "passer_ypg_entering", "pass_yds_vs_us", "pass_diff",
-        "top_rusher_name", "rusher_ypg_entering", "rush_yds_vs_us", "rush_diff",
-    ]]
+    team_gp = (df["opp_wins"].fillna(0) + df["opp_losses"].fillna(0)).where(lambda s: s > 0)
+    cols = ["year", "week", "opponent", "result"]
+    for role, team_col in [("passer", "opp_pass_yards"), ("rusher", "opp_rush_yards"), ("receiver", None)]:
+        p = f"opp_top_{role}_"
+        for c in ["name", "overall", "yards", "games", "vs_yards"]:
+            if p + c not in df:
+                df[p + c] = None
+        num = lambda c: pd.to_numeric(df[p + c], errors="coerce")  # noqa: E731
+        gp = num("games").where(num("games") > 0).fillna(team_gp)
+        df[f"{role}_ypg_entering"] = (num("yards") / gp).round(1)
+        vs = num("vs_yards")
+        src = pd.Series(["player"] * len(df), index=df.index).where(vs.notna())
+        if team_col:
+            src = src.where(vs.notna(), pd.Series("team", index=df.index).where(df[team_col].notna()))
+            vs = vs.fillna(df[team_col])
+        df[f"{role}_yds_vs_us"] = vs
+        df[f"{role}_src"] = src
+        df[f"{role}_diff"] = (vs - df[f"{role}_ypg_entering"]).round(1)
+        df = df.rename(columns={p + "name": f"{role}", p + "overall": f"{role}_ovr"})
+        cols += [role, f"{role}_ovr", f"{role}_ypg_entering", f"{role}_yds_vs_us", f"{role}_src", f"{role}_diff"]
+    return df[cols]

@@ -23,7 +23,39 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA_SQL)
+    _migrate(conn)
     return conn
+
+
+# Pre-opp_key_player databases kept the opponent's leaders as columns on game_opponent_scouting.
+_LEGACY_LEADERS = {
+    "passer": {"top_passer_name": "name", "top_passer_cmp": "completions", "top_passer_att": "attempts",
+               "top_passer_yds": "yards", "top_passer_td": "touchdowns", "top_passer_int": "interceptions"},
+    "rusher": {"top_rusher_name": "name", "top_rusher_att": "attempts", "top_rusher_yds": "yards",
+               "top_rusher_td": "touchdowns"},
+    "receiver": {"top_receiver_name": "name", "top_receiver_rec": "receptions", "top_receiver_yds": "yards",
+                 "top_receiver_td": "touchdowns"},
+}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(game_opponent_scouting)")}
+    if "top_passer_name" not in cols:
+        return
+    with conn:
+        for role, mapping in _LEGACY_LEADERS.items():
+            src = ", ".join(mapping)
+            dst = ", ".join(mapping.values())
+            name_col = next(iter(mapping))
+            conn.execute(
+                f"INSERT OR IGNORE INTO opp_key_player (game_id, role, slot, {dst}) "
+                f"SELECT game_id, ?, 1, {src} FROM game_opponent_scouting "
+                f"WHERE {name_col} IS NOT NULL AND TRIM({name_col}) <> ''",
+                (role,),
+            )
+        for mapping in _LEGACY_LEADERS.values():
+            for col in mapping:
+                conn.execute(f"ALTER TABLE game_opponent_scouting DROP COLUMN {col}")
 
 
 def read_df(conn: sqlite3.Connection, sql: str, params: tuple | list = ()) -> pd.DataFrame:

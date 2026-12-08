@@ -80,11 +80,31 @@ def _play_season(conn: sqlite3.Connection, rng: random.Random, season_id: int, o
             "opp_def_rush_rank": rng.randint(1, 134),
             "opp_offense_style": rng.choice(domain.OFFENSE_STYLES[:5]),
             "opp_defense_style": rng.choice(domain.DEFENSE_STYLES[:4]),
-            "top_passer_name": f"{rng.choice(FIRST)} {rng.choice(LAST)}",
-            "top_passer_yds": rng.randint(150, 320) * max(week - 1, 1), "top_passer_td": rng.randint(0, 3) * max(week - 1, 1),
-            "top_rusher_name": f"{rng.choice(FIRST)} {rng.choice(LAST)}",
-            "top_rusher_yds": rng.randint(40, 140) * max(week - 1, 1), "top_rusher_td": rng.randint(0, 2) * max(week - 1, 1),
         })
+
+        gp = week - 1
+        opp_pass, opp_rush = rng.randint(120, 360), rng.randint(50, 240)
+        name = lambda: f"{rng.choice(FIRST)} {rng.choice(LAST)}"  # noqa: E731
+        att = rng.randint(25, 40)
+        repo.replace_opp_key_players(conn, game_id, "passer", pd.DataFrame([{
+            "name": name(), "position": "QB", "overall": rng.randint(68, 93), "games": gp,
+            "completions": rng.randint(15, 24) * gp, "attempts": att * gp, "yards": rng.randint(170, 320) * gp,
+            "touchdowns": rng.randint(1, 3) * gp, "interceptions": rng.randint(0, 1) * gp,
+            "vs_attempts": att, "vs_completions": int(att * 0.6), "vs_yards": opp_pass,
+            "vs_touchdowns": rng.randint(0, 3), "vs_interceptions": rng.randint(0, 2),
+        }]))
+        repo.replace_opp_key_players(conn, game_id, "rusher", pd.DataFrame([{
+            "name": name(), "position": "HB", "overall": rng.randint(66, 92), "games": gp,
+            "attempts": rng.randint(12, 22) * gp, "yards": rng.randint(50, 130) * gp,
+            "touchdowns": rng.randint(0, 2) * gp, "vs_attempts": rng.randint(10, 24),
+            "vs_yards": int(opp_rush * 0.6), "vs_touchdowns": rng.randint(0, 2),
+        }]))
+        repo.replace_opp_key_players(conn, game_id, "receiver", pd.DataFrame([{
+            "name": name(), "position": pos, "overall": rng.randint(66, 92), "games": gp,
+            "receptions": rng.randint(3, 8) * gp, "yards": rng.randint(40, 110) * gp,
+            "touchdowns": rng.randint(0, 1) * gp, "vs_receptions": rng.randint(1, 9),
+            "vs_yards": rng.randint(15, 140), "vs_touchdowns": rng.randint(0, 2),
+        } for pos in ("WR", "WR", "TE")]))
 
         pass_yds, rush_yds = rng.randint(140, 380), rng.randint(60, 260)
         att = rng.randint(22, 42)
@@ -118,7 +138,6 @@ def _play_season(conn: sqlite3.Connection, rng: random.Random, season_id: int, o
             for p in defenders
         ]))
 
-        opp_pass, opp_rush = rng.randint(120, 360), rng.randint(40, 240)
         for side, py, ry, pa, ra in [("my", pass_yds, rush_yds, att, sum(carries)),
                                      ("opp", opp_pass, opp_rush, rng.randint(20, 45), rng.randint(20, 40))]:
             repo.save_team_stats(conn, game_id, side, {
@@ -128,6 +147,32 @@ def _play_season(conn: sqlite3.Connection, rng: random.Random, season_id: int, o
                 "fumbles_lost": rng.randint(0, 1), "third_down_att": rng.randint(10, 16),
                 "third_down_conv": rng.randint(3, 9), "penalties": rng.randint(2, 9),
             }, possession_seconds=rng.randint(1500, 2100))
+
+
+# Typical OVR gain per half-season by dev trait (in-season XP; offseason gain is the same again).
+DEV_GROWTH = {"Normal": (0, 2), "Impact": (1, 3), "Star": (2, 4), "Elite": (3, 5), None: (0, 2)}
+
+
+def _rate_everyone(conn: sqlite3.Connection, rng: random.Random, season_ids: list[int]) -> None:
+    """Pre/mid/postseason snapshots for every player, growing by dev trait across seasons."""
+    last_ovr: dict[int, int] = {}
+    offsets: dict[int, dict[str, int]] = {}
+    for sid in season_ids:
+        rows = conn.execute(
+            "SELECT player_id, position, dev_trait, overall FROM player_season WHERE season_id = ?", (sid,)
+        ).fetchall()
+        for r in rows:
+            pid = r["player_id"]
+            lo, hi = DEV_GROWTH.get(r["dev_trait"], (0, 2))
+            ovr = last_ovr[pid] + rng.randint(lo, hi) + 1 if pid in last_ovr else r["overall"]
+            attrs = domain.POSITION_ATTRIBUTES[domain.POSITION_GROUPS[r["position"]]]
+            off = offsets.setdefault(pid, {a: rng.randint(-8, 8) for a in attrs})
+            for phase in domain.RATING_PHASES:
+                ovr = min(99, ovr + (0 if phase == "preseason" else rng.randint(lo, hi)))
+                ratings = {a: max(40, min(99, ovr + off.get(a, 0) + rng.randint(-1, 1))) for a in attrs}
+                ratings["Overall"] = ovr
+                repo.save_ratings(conn, pid, sid, phase, ratings)
+            last_ovr[pid] = ovr
 
 
 def build(path: Path, seed: int = 27) -> Path:
@@ -159,15 +204,10 @@ def build(path: Path, seed: int = 27) -> Path:
     repo.save_roster(conn, s2, pd.concat([roster2, pd.DataFrame(fresh)], ignore_index=True), roster2.player_id)
     _play_season(conn, rng, s2, opp_ids)
 
-    # A couple of rating snapshots + honors so those pages have something to show.
+    _rate_everyone(conn, rng, [s1, s2])
     qb = conn.execute(
         "SELECT player_id FROM player_season WHERE season_id = ? AND position = 'QB' ORDER BY overall DESC", (s2,)
     ).fetchone()[0]
-    for sid, phase, bump in [(s1, "preseason", 0), (s1, "postseason", 3), (s2, "preseason", 4), (s2, "postseason", 7)]:
-        if conn.execute("SELECT 1 FROM player_season WHERE player_id = ? AND season_id = ?", (qb, sid)).fetchone():
-            repo.save_ratings(conn, qb, sid, phase, {
-                a: min(99, rng.randint(70, 85) + bump) for a in domain.POSITION_ATTRIBUTES["QB"]
-            })
     repo.add_award(conn, s2, qb, "Davey O'Brien Award", "finalist")
     repo.add_all_american(conn, s2, qb, "second", "QB")
     conn.close()

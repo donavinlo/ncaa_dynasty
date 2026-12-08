@@ -1,7 +1,7 @@
 import plotly.express as px
 import streamlit as st
 
-from dynasty import analysis, queries, ui
+from dynasty import analysis, domain, queries, ui
 
 conn = ui.conn()
 st.title("Opponent analysis")
@@ -62,8 +62,33 @@ else:
 # ---------------------------------------------------------------------------
 st.subheader("Did we slow down their best players?")
 st.caption(
-    "Their top passer's and rusher's yards per game *entering* the game vs. their team's yards against us. "
+    "Their top passer's, rusher's and receiver's yards per game *entering* the game vs. yards against us. "
+    "Uses the player's own vs-us line when entered (src = player), else their team's total (src = team). "
     "Negative diff = we held them under their average."
 )
 st.dataframe(analysis.threat_comparison(played), hide_index=True,
              column_config={"year": st.column_config.NumberColumn("Year", format="%d")})
+
+# ---------------------------------------------------------------------------
+st.subheader("Opponent key players")
+kp = queries.opp_key_players(conn)
+kp = kp[kp.year.isin(chosen_years)]
+if kp.empty:
+    st.caption("No key players entered yet. Add them under **Enter game → Opponent scouting**.")
+else:
+    role_labels = {k: r.label for k, r in domain.OPP_ROLES.items()}
+    role = st.radio("Role", list(role_labels), format_func=role_labels.get, horizontal=True)
+    sub = kp[kp.role == role]
+    r = domain.OPP_ROLES[role]
+    show = ["year", "week", "opponent", "result", "slot", "name", "position", "class_year", "overall",
+            *r.stat_cols, "yards_per_game", "vs_yards_diff"]
+    st.dataframe(sub[[c for c in show if c in sub]], hide_index=True,
+                 column_config={"year": st.column_config.NumberColumn("Year", format="%d")})
+    plot = sub[sub.slot == 1].dropna(subset=["overall", "vs_yards"])
+    if plot.empty:
+        st.caption("Enter OVR and a vs-us yards value to see how their leader's rating relates to production vs you.")
+    else:
+        fig = px.scatter(plot, x="overall", y="vs_yards", color="result", hover_data=["year", "week", "opponent", "name"],
+                         color_discrete_map={"W": "#2e7d32", "L": "#c62828", "T": "#9e9e9e"},
+                         labels={"overall": f"Their #1 {r.label.lower()[:-1]} OVR", "vs_yards": "Yards vs us"})
+        st.plotly_chart(fig)

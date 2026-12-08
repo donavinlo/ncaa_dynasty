@@ -9,6 +9,7 @@
 --   player_rating            1 row per player/season/phase/attribute (long format)
 --   game                     1 row per game your team played
 --   game_opponent_scouting   1 row per game: opponent profile *entering* the game
+--   opp_key_player           1 row per game/role/slot: opponent's top passer, rushers, receivers, defenders
 --   team_game_stats          2 rows per game: side = 'my' | 'opp'
 --   player_game_<category>   1 row per player per game per stat category
 --   award / all_american     season honors
@@ -107,21 +108,38 @@ CREATE TABLE IF NOT EXISTS game_opponent_scouting (
     opp_def_pass_rank    INTEGER CHECK (opp_def_pass_rank >= 1),
     opp_def_rush_rank    INTEGER CHECK (opp_def_rush_rank >= 1),
     opp_offense_style    TEXT,
-    opp_defense_style    TEXT,
-    top_passer_name      TEXT,
-    top_passer_cmp       INTEGER,
-    top_passer_att       INTEGER,
-    top_passer_yds       INTEGER,
-    top_passer_td        INTEGER,
-    top_passer_int       INTEGER,
-    top_rusher_name      TEXT,
-    top_rusher_att       INTEGER,
-    top_rusher_yds       INTEGER,
-    top_rusher_td        INTEGER,
-    top_receiver_name    TEXT,
-    top_receiver_rec     INTEGER,
-    top_receiver_yds     INTEGER,
-    top_receiver_td      INTEGER
+    opp_defense_style    TEXT
+);
+
+-- Opponent key players: 1 row per game x role x slot (slot 1 = their leader).
+-- Season-to-date stats are as of kickoff; vs_* columns are what they did in this game.
+-- A role only uses some stat columns (see domain.OPP_ROLES); the rest stay NULL.
+CREATE TABLE IF NOT EXISTS opp_key_player (
+    game_id            INTEGER NOT NULL REFERENCES game(game_id) ON DELETE CASCADE,
+    role               TEXT NOT NULL CHECK (role IN ('passer', 'rusher', 'receiver', 'defender')),
+    slot               INTEGER NOT NULL CHECK (slot >= 1),
+    name               TEXT NOT NULL,
+    position           TEXT,
+    class_year         TEXT,
+    overall            INTEGER CHECK (overall BETWEEN 0 AND 99),
+    games              INTEGER CHECK (games >= 0),
+    completions        INTEGER CHECK (completions >= 0),
+    attempts           INTEGER CHECK (attempts >= 0),
+    yards              INTEGER,
+    touchdowns         INTEGER CHECK (touchdowns >= 0),
+    interceptions      INTEGER CHECK (interceptions >= 0),
+    receptions         INTEGER CHECK (receptions >= 0),
+    tackles            INTEGER CHECK (tackles >= 0),
+    sacks              REAL    CHECK (sacks >= 0),
+    vs_completions     INTEGER CHECK (vs_completions >= 0),
+    vs_attempts        INTEGER CHECK (vs_attempts >= 0),
+    vs_yards           INTEGER,
+    vs_touchdowns      INTEGER CHECK (vs_touchdowns >= 0),
+    vs_interceptions   INTEGER CHECK (vs_interceptions >= 0),
+    vs_receptions      INTEGER CHECK (vs_receptions >= 0),
+    vs_tackles         INTEGER CHECK (vs_tackles >= 0),
+    vs_sacks           REAL    CHECK (vs_sacks >= 0),
+    PRIMARY KEY (game_id, role, slot)
 );
 
 CREATE TABLE IF NOT EXISTS team_game_stats (

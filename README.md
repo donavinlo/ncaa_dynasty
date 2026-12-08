@@ -45,10 +45,12 @@ uv run pytest
 3. **Roster:** add your players. Each one gets a permanent `player_id`.
 4. **Enter game**, for each game:
    - Save the result.
-   - Fill in **Opponent scouting** (their rank, SOS, OVRs, offensive and defensive national ranks, style, and top passer/rusher/receiver entering the game).
+   - Fill in **Opponent scouting** (their rank, SOS, OVRs, offensive and defensive national ranks, style).
+   - Below it, fill in their **key players**: passers, rushers, receivers and (optionally) defensive leaders. Each row has name, position, class, OVR, season-to-date stats entering the game (GP = games played) and, optionally, what that player did against you. Put their leader in row 1. For receivers, enter both the receptions leader and the yards leader.
    - Fill in **Team stats** (both sides).
    - Fill in each player stat tab.
-5. **Next season:** on Setup → Seasons, create the next year with "carry over" checked. Returning players keep their `player_id`, their class advances (FR → SO, redshirts become RS FR), and seniors are marked graduated. Before you do this, set *Departure* on the roster for anyone drafted or transferring out.
+5. **Ratings:** on **Player profile → Enter ratings**, save a preseason, midseason and postseason snapshot for each player (OVR plus the key attributes for their position). **Player progression** uses these snapshots to show in-season gains, year-over-year jumps, and development broken down by dev trait, class, position or recruit stars.
+6. **Next season:** on Setup → Seasons, create the next year with "carry over" checked. Returning players keep their `player_id`, their class advances (FR → SO, redshirts become RS FR), and seniors are marked graduated. Before you do this, set *Departure* on the roster for anyone drafted or transferring out.
 
 ## Where your data lives
 
@@ -80,7 +82,7 @@ src/dynasty/
   domain.py             Positions, stat categories, ratings per position, formulas (passer rating, ...)
   queries.py            All reads → DataFrames (game / season / career aggregation)
   repo.py               All writes (one transaction each)
-  analysis.py           Opponent-split analytics
+  analysis.py           Opponent-split analytics + "did we slow their best players"
   checks.py             Data-quality checks shown on the overview page
   demo.py               Fake-data generator
 tests/                  pytest: schema↔config drift, formulas, lineage/rollover, aggregation, checks
@@ -90,6 +92,7 @@ tests/                  pytest: schema↔config drift, formulas, lineage/rollove
 
 - `player` is a person's permanent identity. `player_season` is one row per season they were on your roster, holding position, class, OVR and dev trait. Together these give a player's lineage across seasons.
 - `game` holds one row per game. `game_opponent_scouting` is the opponent's profile at kickoff. `team_game_stats` has one row for each side (`my` / `opp`).
+- `opp_key_player` holds one row per (game, role, slot), where role is passer / rusher / receiver / defender and slot 1 is their leader. It stores name, position, class, OVR, season-to-date stats, and `vs_*` columns for that player's line against you. `queries.games` flattens the leaders onto each game row as `opp_top_passer_*`, `opp_top_rusher_*`, `opp_top_rec_by_catches_*`, `opp_top_rec_by_yards_*` and so on. `queries.opp_key_players` returns the long table.
 - `player_game_<category>` tables hold box scores. Season and career totals are **computed** in `queries.player_stats`, never stored, so they can't drift.
 - `player_rating` uses a long format: (player, season, phase, attribute, value). This lets you snapshot any ratings at preseason, midseason or postseason and model progression.
 
@@ -106,4 +109,9 @@ from dynasty import db, queries
 conn = db.connect("data/dynasty.db")
 games = queries.games(conn)                                   # one wide row per game, scouting + both box scores
 qb = queries.player_stats(conn, "passing", "season")          # per player-season with passer rating
+opp = queries.opp_key_players(conn)                           # every opponent key player, long format
+prog = queries.ovr_progression(conn)                          # per player-season: start/end OVR, gains, YoY
+ratings = queries.rating_history(conn)                        # every rating snapshot, long, with roster context
 ```
+
+Opening an older database moves its `top_passer_*`, `top_rusher_*` and `top_receiver_*` scouting columns into `opp_key_player` automatically.

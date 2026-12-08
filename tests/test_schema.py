@@ -38,3 +38,12 @@ def test_empty_db_queries_dont_crash(conn):
     for key in domain.CATEGORIES:
         for level in ("game", "season", "career"):
             assert queries.player_stats(conn, key, level).empty
+
+
+def test_opp_key_player_matches_domain(conn):
+    assert _columns(conn, "opp_key_player") == [
+        "game_id", "role", "slot", *domain.OPP_PLAYER_ID_COLS, *domain.OPP_PLAYER_STATS,
+    ]
+    for role in domain.OPP_ROLES.values():
+        assert set(role.stat_cols) <= set(domain.OPP_PLAYER_STATS), role.key
+        assert set(role.positions) <= set(domain.POSITIONS), role.key

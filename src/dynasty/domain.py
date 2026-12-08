@@ -203,21 +203,67 @@ SCOUTING_FIELDS: list[Field] = [
     F("opp_def_rush_rank", "Rush defense", "int", "National ranks"),
     F("opp_offense_style", "Offensive style", "offense_style", "Style"),
     F("opp_defense_style", "Defensive style", "defense_style", "Style"),
-    F("top_passer_name", "Name", "text", "Top passer (season to date)"),
-    F("top_passer_cmp", "Cmp", "int", "Top passer (season to date)"),
-    F("top_passer_att", "Att", "int", "Top passer (season to date)"),
-    F("top_passer_yds", "Yds", "int", "Top passer (season to date)"),
-    F("top_passer_td", "TD", "int", "Top passer (season to date)"),
-    F("top_passer_int", "Int", "int", "Top passer (season to date)"),
-    F("top_rusher_name", "Name", "text", "Top rusher (season to date)"),
-    F("top_rusher_att", "Att", "int", "Top rusher (season to date)"),
-    F("top_rusher_yds", "Yds", "int", "Top rusher (season to date)"),
-    F("top_rusher_td", "TD", "int", "Top rusher (season to date)"),
-    F("top_receiver_name", "Name", "text", "Top receiver (season to date)"),
-    F("top_receiver_rec", "Rec", "int", "Top receiver (season to date)"),
-    F("top_receiver_yds", "Yds", "int", "Top receiver (season to date)"),
-    F("top_receiver_td", "TD", "int", "Top receiver (season to date)"),
 ]
+
+
+# ---------------------------------------------------------------------------
+# Opponent key players (table opp_key_player, long format: game x role x slot)
+# ---------------------------------------------------------------------------
+OPP_PLAYER_ID_COLS = ["name", "position", "class_year", "overall"]
+
+# Every stat column in opp_key_player, in table order. Season-to-date (entering the game)...
+OPP_PLAYER_SEASON_STATS: list[StatColumn] = [
+    S("games", "GP"), S("completions", "Cmp"), S("attempts", "Att"), S("yards", "Yds"),
+    S("touchdowns", "TD"), S("interceptions", "Int"), S("receptions", "Rec"),
+    S("tackles", "Tkl"), S("sacks", "Sacks", is_float=True),
+]
+# ...and what the player did against you in this game (prefix vs_).
+OPP_PLAYER_GAME_STATS: list[StatColumn] = [
+    S(f"vs_{c}", f"{label} vs us", is_float=f) for c, label, f in [
+        ("completions", "Cmp", False), ("attempts", "Att", False), ("yards", "Yds", False),
+        ("touchdowns", "TD", False), ("interceptions", "Int", False), ("receptions", "Rec", False),
+        ("tackles", "Tkl", False), ("sacks", "Sacks", True),
+    ]
+]
+OPP_PLAYER_STATS: dict[str, StatColumn] = {c.name: c for c in OPP_PLAYER_SEASON_STATS + OPP_PLAYER_GAME_STATS}
+
+
+@dataclass(frozen=True)
+class OppRole:
+    key: str
+    label: str
+    help: str
+    positions: tuple[str, ...]
+    season_cols: tuple[str, ...]   # names from OPP_PLAYER_SEASON_STATS
+    game_cols: tuple[str, ...]     # names from OPP_PLAYER_GAME_STATS
+    default_rows: int              # blank rows offered in the entry form
+
+    @property
+    def stat_cols(self) -> list[str]:
+        return [*self.season_cols, *self.game_cols]
+
+
+_DEF_POS = ("LEDG", "REDG", "DT", "SAM", "MIKE", "WILL", "CB", "FS", "SS")
+OPP_ROLES: dict[str, OppRole] = {
+    r.key: r
+    for r in [
+        OppRole("passer", "Passers", "Their QB(s). Row 1 = starter.", ("QB",),
+                ("games", "completions", "attempts", "yards", "touchdowns", "interceptions"),
+                ("vs_completions", "vs_attempts", "vs_yards", "vs_touchdowns", "vs_interceptions"), 1),
+        OppRole("rusher", "Rushers", "Their leading rushers. Row 1 = their rushing leader.",
+                ("HB", "QB", "FB", "WR"),
+                ("games", "attempts", "yards", "touchdowns"),
+                ("vs_attempts", "vs_yards", "vs_touchdowns"), 2),
+        OppRole("receiver", "Receivers",
+                "Their top receivers. Include both the receptions leader and the yards leader.",
+                ("WR", "TE", "HB", "FB"),
+                ("games", "receptions", "yards", "touchdowns"),
+                ("vs_receptions", "vs_yards", "vs_touchdowns"), 3),
+        OppRole("defender", "Defenders", "Optional: their tackles / sacks / INT leaders.", _DEF_POS,
+                ("games", "tackles", "sacks", "interceptions"),
+                ("vs_tackles", "vs_sacks", "vs_interceptions"), 2),
+    ]
+}
 
 
 # ---------------------------------------------------------------------------

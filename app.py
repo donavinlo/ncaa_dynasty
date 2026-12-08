@@ -29,6 +29,7 @@ pages = {
     ],
     "Stats": [
         st.Page("app_pages/player.py", title="Player profile", icon="👤"),
+        st.Page("app_pages/progression.py", title="Player progression", icon="📈"),
         st.Page("app_pages/leaders.py", title="Leaders & records", icon="🏆"),
     ],
     "Data entry": [

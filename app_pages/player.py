@@ -63,6 +63,16 @@ for cat in domain.CATEGORIES.values():
     with st.expander(f"{cat.label} game log"):
         log = queries.player_stats(conn, cat.key, "game", player_id=pid)
         st.dataframe(log.drop(columns=["player_id", "player", "game_id"]), hide_index=True)
+        if len(log) > 1:
+            stat_opts = {c.label: c.name for c in cat.columns}
+            stat_label = st.selectbox("Trend", list(stat_opts), key=f"trend_{cat.key}",
+                                      index=list(stat_opts.values()).index(cat.sort_by))
+            trend = log.assign(game=log.year.astype(str) + " W" + log.week.astype(str))
+            fig = px.line(trend, x="game", y=stat_opts[stat_label], markers=True, hover_data=["opponent"],
+                          color_discrete_sequence=["#257de0"], labels={"game": "", stat_opts[stat_label]: stat_label})
+            fig.update_traces(line_width=2, marker_size=8)
+            fig.update_xaxes(type="category")
+            st.plotly_chart(fig, key=f"trend_chart_{cat.key}")
 if not any_stats:
     st.caption("No game stats yet.")
 

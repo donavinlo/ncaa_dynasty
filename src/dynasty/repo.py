@@ -283,6 +283,32 @@ def save_scouting(conn: sqlite3.Connection, game_id: int, data: Mapping[str, Any
                 {f.name: data.get(f.name) for f in domain.SCOUTING_FIELDS})
 
 
+def replace_opp_key_players(conn: sqlite3.Connection, game_id: int, role_key: str, df: pd.DataFrame) -> int:
+    """Replace one role's opponent key players for a game. Row order becomes slot (1 = leader)."""
+    role = domain.OPP_ROLES[role_key]
+    rows = []
+    for r in df.to_dict("records"):
+        name = clean(r.get("name"))
+        values = [clean(r.get(c)) for c in role.stat_cols]
+        if name is None:
+            if any(v is not None for v in [clean(r.get("overall")), *values]):
+                raise ValueError(f"{role.label}: every row with numbers needs a name.")
+            continue
+        stats = []
+        for c, v in zip(role.stat_cols, values):
+            is_float = domain.OPP_PLAYER_STATS[c].is_float
+            stats.append(None if v is None else (float(v) if is_float else int(round(float(v)))))
+        rows.append([game_id, role.key, len(rows) + 1, name, clean(r.get("position")),
+                     clean(r.get("class_year")), _int(r.get("overall")), *stats])
+    cols = ["game_id", "role", "slot", *domain.OPP_PLAYER_ID_COLS, *role.stat_cols]
+    with conn:
+        conn.execute("DELETE FROM opp_key_player WHERE game_id = ? AND role = ?", (game_id, role.key))
+        conn.executemany(
+            f"INSERT INTO opp_key_player ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})", rows
+        )
+    return len(rows)
+
+
 def save_team_stats(
     conn: sqlite3.Connection, game_id: int, side: str, data: Mapping[str, Any], possession_seconds: int | None
 ) -> None:

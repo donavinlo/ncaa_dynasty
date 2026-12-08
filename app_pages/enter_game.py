@@ -124,6 +124,46 @@ with tabs[0]:
             else:
                 ui.saved("Scouting saved.")
 
+    st.markdown("#### Key players")
+    st.caption(
+        "Season-to-date numbers **entering** the game (GP = games played), plus what they did **vs us** "
+        "in this game (optional, from the box score). Row order = slot, so put their leader first."
+    )
+    kp = queries.opp_key_players(conn, game_id)
+    for role in domain.OPP_ROLES.values():
+        cur = kp[kp.role == role.key]
+        cols = [*domain.OPP_PLAYER_ID_COLS, *role.stat_cols]
+        df = cur[cols].reset_index(drop=True) if not cur.empty else pd.DataFrame(
+            [{c: None for c in cols} for _ in range(role.default_rows)])
+        for c in ["name", "position", "class_year"]:
+            df[c] = df[c].astype(object)
+        for c in ["overall", *role.stat_cols]:
+            df[c] = pd.to_numeric(df[c], errors="coerce").astype(float)
+        editor_key = f"opp_{role.key}_{game_id}"
+        with st.form(f"form_{editor_key}"):
+            st.markdown(f"**{role.label}** · {role.help}")
+            edited = st.data_editor(
+                df, num_rows="dynamic", hide_index=True, key=editor_key,
+                column_config={
+                    "name": st.column_config.TextColumn("Name", width="medium"),
+                    "position": st.column_config.SelectboxColumn("Pos", options=list(role.positions)),
+                    "class_year": st.column_config.SelectboxColumn("Class", options=domain.CLASS_YEARS),
+                    "overall": st.column_config.NumberColumn("OVR", min_value=0, max_value=99, step=1, format="%d"),
+                    **{c: st.column_config.NumberColumn(
+                        domain.OPP_PLAYER_STATS[c].label,
+                        step=0.5 if domain.OPP_PLAYER_STATS[c].is_float else 1,
+                        format="%.1f" if domain.OPP_PLAYER_STATS[c].is_float else "%d")
+                       for c in role.stat_cols},
+                },
+            )
+            if st.form_submit_button(f"Save {role.label.lower()}"):
+                try:
+                    n = repo.replace_opp_key_players(conn, game_id, role.key, edited)
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Couldn't save: {e}")
+                else:
+                    ui.saved(f"Saved {n} opponent {role.label.lower()}.", editor_key)
+
 # --- Team stats ---------------------------------------------------------------
 with tabs[1]:
     ts = queries.team_stats(conn, game_id)

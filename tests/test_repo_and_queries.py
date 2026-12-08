@@ -191,3 +191,19 @@ def test_demo_builds(tmp_path):
     assert len(queries.games(conn)) == 24
     issues = checks.run_checks(conn)
     assert issues[issues.severity == "error"].empty, issues
+
+
+def test_ovr_progression_tracks_player_across_seasons(dynasty):
+    conn, qb, s1, s2 = dynasty["conn"], dynasty["qb"], dynasty["s1"], dynasty["s2"]
+    repo.save_ratings(conn, qb, s1, "preseason", {"Overall": 70, "Throw Power": 80})
+    repo.save_ratings(conn, qb, s1, "postseason", {"Overall": 74, "Throw Power": 83})
+    repo.save_ratings(conn, qb, s2, "preseason", {"Overall": 77})
+    prog = queries.ovr_progression(conn).set_index("year")
+    assert prog.loc[2026, "in_season_gain"] == 4
+    assert prog.loc[2027, "yoy_change"] == 7
+    assert prog.loc[2027, "season_number"] == 2
+    assert prog.loc[2027, "end_ovr"] == 77  # only a preseason snapshot: not the stale rolled-over 74
+    assert prog.loc[2027, "career_gain"] == 7
+    hist = queries.rating_history(conn)
+    assert set(hist.attribute) == {"Overall", "Throw Power"}
+    assert hist.position_group.eq("QB").all()

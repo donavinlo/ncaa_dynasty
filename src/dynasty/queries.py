@@ -173,6 +173,63 @@ def ratings(conn: sqlite3.Connection, player_id: int) -> pd.DataFrame:
     return df.sort_values("_order").drop(columns="_order")
 
 
+def rating_history(conn: sqlite3.Connection) -> pd.DataFrame:
+    """Every rating snapshot for every player, long format, with that season's roster context.
+    One row per player x season x phase x attribute: the modelling table for progression."""
+    df = read_df(
+        conn,
+        f"""SELECT r.player_id, {PLAYER_NAME} AS player, s.year, r.season_id, r.phase, r.attribute, r.value,
+                   ps.position, ps.class_year, ps.dev_trait, ps.archetype, p.recruit_stars
+            FROM player_rating r
+            JOIN season s ON s.season_id = r.season_id
+            JOIN player p ON p.player_id = r.player_id
+            JOIN player_season ps ON ps.player_id = r.player_id AND ps.season_id = r.season_id""",
+    )
+    if df.empty:
+        return df
+    phase_order = {ph: i for i, ph in enumerate(domain.RATING_PHASES)}
+    df["position_group"] = df["position"].map(domain.POSITION_GROUPS)
+    df["snapshot"] = df["year"].astype(str) + " " + df["phase"]
+    df["snapshot_order"] = df["year"] * 10 + df["phase"].map(phase_order)
+    return df.sort_values(["player_id", "snapshot_order", "attribute"]).reset_index(drop=True)
+
+
+def ovr_progression(conn: sqlite3.Connection) -> pd.DataFrame:
+    """One row per player-season: OVR at each phase, in-season gain and year-over-year change.
+
+    start_ovr = preseason snapshot, else the roster OVR; end_ovr = latest snapshot that season
+    (post > mid > pre), else the roster OVR. yoy_change compares start_ovr with the previous season's start_ovr.
+    """
+    ps = read_df(
+        conn,
+        f"""SELECT ps.player_id, {PLAYER_NAME} AS player, s.year, ps.season_id, ps.position, ps.class_year,
+                   ps.redshirting, ps.dev_trait, ps.archetype, ps.overall AS roster_ovr, p.recruit_stars,
+                   p.acquired_via, p.departure_reason
+            FROM player_season ps
+            JOIN season s ON s.season_id = ps.season_id
+            JOIN player p ON p.player_id = ps.player_id
+            ORDER BY ps.player_id, s.year""",
+    )
+    if ps.empty:
+        return ps
+    ps = _to_numeric(ps, ["roster_ovr", "recruit_stars"])
+    ps["position_group"] = ps["position"].map(domain.POSITION_GROUPS)
+    snaps = read_df(conn, "SELECT player_id, season_id, phase, value FROM player_rating WHERE attribute = 'Overall'")
+    for phase in domain.RATING_PHASES:
+        col = f"ovr_{phase}"
+        sub = snaps[snaps.phase == phase][["player_id", "season_id", "value"]].rename(columns={"value": col})
+        ps = ps.merge(sub, on=["player_id", "season_id"], how="left")
+        ps = _to_numeric(ps, [col])
+    ps["start_ovr"] = ps["ovr_preseason"].fillna(ps["roster_ovr"])
+    ps["end_ovr"] = (ps["ovr_postseason"].fillna(ps["ovr_midseason"]).fillna(ps["ovr_preseason"])
+                     .fillna(ps["roster_ovr"]))
+    ps["in_season_gain"] = ps["end_ovr"] - ps["start_ovr"]
+    ps["season_number"] = ps.groupby("player_id").cumcount() + 1
+    ps["yoy_change"] = ps["start_ovr"] - ps.groupby("player_id")["start_ovr"].shift()
+    ps["career_gain"] = ps["end_ovr"] - ps.groupby("player_id")["start_ovr"].transform("first")
+    return ps
+
+
 def awards(conn: sqlite3.Connection, player_id: int | None = None) -> pd.DataFrame:
     where, params = ("WHERE a.player_id = ?", (player_id,)) if player_id else ("", ())
     return read_df(
@@ -241,7 +298,57 @@ def games(conn: sqlite3.Connection, season_id: int | None = None) -> pd.DataFram
         df = _to_numeric(df, cols)
         df[f"{side}_turnovers"] = df[f"{side}_interceptions_thrown"] + df[f"{side}_fumbles_lost"]
     df["turnover_margin"] = df["opp_turnovers"] - df["my_turnovers"]
+    if not df.empty:
+        df = df.merge(_opp_leaders_wide(conn), on="game_id", how="left")
+    return df.copy()  # de-fragment after the column-by-column build
+
+
+OPP_NUMERIC = ["overall", *domain.OPP_PLAYER_STATS]
+
+
+def opp_key_players(conn: sqlite3.Connection, game_id: int | None = None) -> pd.DataFrame:
+    """Long format: one row per game x role x slot, with game context attached."""
+    where, params = ("WHERE k.game_id = ?", (game_id,)) if game_id else ("", ())
+    df = read_df(
+        conn,
+        f"""SELECT se.year, g.week, opp.name AS opponent, k.*,
+                   CASE WHEN g.my_score IS NULL OR g.opp_score IS NULL THEN NULL
+                        WHEN g.my_score > g.opp_score THEN 'W'
+                        WHEN g.my_score < g.opp_score THEN 'L' ELSE 'T' END AS result
+            FROM opp_key_player k
+            JOIN game g ON g.game_id = k.game_id
+            JOIN season se ON se.season_id = g.season_id
+            JOIN team opp ON opp.team_id = g.opponent_team_id
+            {where}
+            ORDER BY se.year, g.week, k.role, k.slot""",
+        params,
+    )
+    df = _to_numeric(df, OPP_NUMERIC)
+    gp = df["games"].where(df["games"] > 0)
+    df["yards_per_game"] = (df["yards"] / gp).round(1)
+    df["vs_yards_diff"] = (df["vs_yards"] - df["yards_per_game"]).round(1)
     return df
+
+
+def _opp_leaders_wide(conn: sqlite3.Connection) -> pd.DataFrame:
+    """Slot-1 player per role flattened to columns like opp_top_passer_overall, for the games frame.
+    Receivers also get the receptions leader and yards leader among the entered rows."""
+    k = opp_key_players(conn)
+    out = pd.DataFrame({"game_id": pd.Series(dtype="int64")})
+    if k.empty:
+        return out
+    picks = {f"top_{r}": k[(k.role == r) & (k.slot == 1)] for r in domain.OPP_ROLES}
+    rec = k[k.role == "receiver"]
+    picks["top_rec_by_catches"] = rec.sort_values(["receptions", "slot"], ascending=[False, True]) \
+        .drop_duplicates("game_id")
+    picks["top_rec_by_yards"] = rec.sort_values(["yards", "slot"], ascending=[False, True]).drop_duplicates("game_id")
+    for prefix, sub in picks.items():
+        role = domain.OPP_ROLES.get(prefix.removeprefix("top_"), domain.OPP_ROLES["receiver"])
+        cols = ["name", "position", "overall", *role.stat_cols, "yards_per_game", "vs_yards_diff"]
+        cols = [c for c in cols if c in sub]
+        wide = sub[["game_id", *cols]].rename(columns={c: f"opp_{prefix}_{c}" for c in cols})
+        out = out.merge(wide, on="game_id", how="outer")
+    return out
 
 
 def record(games_df: pd.DataFrame) -> dict:
