@@ -122,6 +122,60 @@ legend { font-weight: 600; margin-bottom: 0.4rem; }
 .danger-zone { margin: 1.5rem 0; color: var(--muted); }
 .danger-zone summary { cursor: pointer; }
 
+/* Stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.8rem; display: grid; }
+.tile span { color: var(--muted); font-size: 0.8rem; }
+.tile strong { font-size: 1.35rem; }
+.tile small { font-size: 0.8rem; color: var(--muted); }
+.tile small.up { color: var(--ok); }
+.tile small.down { color: var(--error); }
+
+/* Sortable tables */
+.data-table th.num, .data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table th { white-space: nowrap; }
+.data-table td { white-space: nowrap; }
+.data-table th:first-child, .data-table td:first-child { position: sticky; left: 0; background: var(--surface); }
+.th-sort { border: 0; background: none; padding: 0; min-height: 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+
+/* Charts */
+.chart { margin: 0.8rem 0; }
+.chart figcaption { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.2rem; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.85rem; color: #666666; margin-bottom: 0.3rem; }
+.chart-legend > span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.key-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 0.3rem; }
+.key-line { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 0.3rem; vertical-align: middle; }
+.chart-tip { background: var(--surface); border: 1px solid rgba(11, 11, 11, 0.1); border-radius: 8px; padding: 0.45rem 0.6rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); font-size: 0.85rem; color: #191919; }
+.chart-tip-title { color: #666666; margin-bottom: 0.2rem; }
+.chart-tip-row { display: flex; align-items: center; gap: 0.3rem; }
+.chart-tip-row span:last-child { color: #666666; }
+
+/* Profile, leaders, analysis */
+.player-pick { margin-bottom: 0.6rem; }
+.player-pick .grow { flex: 1; min-width: 14rem; }
+.player-pick select { width: 100%; }
+.stat-block { margin-bottom: 1.2rem; }
+h3 { font-size: 0.95rem; margin: 0.8rem 0 0.4rem; }
+label.inline { display: inline-grid; margin-bottom: 0.6rem; }
+.rating-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
+.rating-grid label.star span { color: var(--text); font-weight: 600; }
+.help { color: var(--accent-2); cursor: help; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+ul.plain, ol.plain { padding-left: 1.1rem; margin: 0.3rem 0 0.8rem; }
+.records { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.4rem 1.2rem; }
+.filter { margin-bottom: 0.4rem; }
+.filter-label { font-size: 0.85rem; color: var(--muted); }
+.filter .chips { margin: 0.25rem 0 0.4rem; }
+.checks summary { cursor: pointer; }
+.sev { white-space: nowrap; font-weight: 600; }
+.sev-error { color: var(--error); }
+.sev-warning { color: var(--warn); }
+.sev-info { color: var(--muted); }
+.show-all { margin: 0.5rem 0; }
+a.button { display: inline-block; padding: 0.45rem 0.9rem; border: 1px solid var(--border); border-radius: 8px;
+  text-decoration: none; color: var(--text); background: #fff; }
+
 @media (max-width: 560px) {
   .content { padding: 0.75rem; }
   .topbar select { order: 3; width: 100%; } /* season picker on its own line under the nav */

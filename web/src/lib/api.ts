@@ -1,10 +1,11 @@
 // Every read and write the app makes. Pages call these through TanStack Query.
 import { POSITIONS, nextClassYear } from "../domain";
+import type { RatingPhase } from "../domain";
 import { supabase, unwrap } from "./supabase";
 import { PLAYER_FIELDS, PLAYER_SEASON_FIELDS } from "./types";
-import type { RosterRow, Season, TeamYear } from "./types";
+import type { Player, RosterRow, Season, TeamYear } from "./types";
 import { categoryByKey } from "./games";
-import type { Game, GameInput, GameRow, OppKeyPlayer } from "./games";
+import type { Game, GameFull, GameInput, GameRow, LogRow, OppKeyPlayer } from "./games";
 
 // --- Seasons and teams ------------------------------------------------------
 export async function seasons(): Promise<Season[]> {
@@ -184,4 +185,123 @@ export async function playerGameStats(category: string, gameId: number): Promise
 export async function replacePlayerGameStats(category: string, gameId: number, rows: Record<string, number>[]) {
   return unwrap(await supabase.rpc("replace_player_game_stats",
     { p_category: category, p_game_id: gameId, p_rows: rows })) as number;
+}
+
+// --- Reading everything (profile, leaders, analysis) ------------------------------
+/** Supabase returns at most 1,000 rows per request, so read in pages until a short one. */
+async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const size = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += size) {
+    const rows = unwrap(await page(from, from + size - 1));
+    out.push(...rows);
+    if (rows.length < size) return out;
+  }
+}
+
+/** Every player on every roster, one row per player-season. */
+export async function allRoster(): Promise<RosterRow[]> {
+  return fetchAll<RosterRow>((a, b) => supabase.from("roster_view").select("*")
+    .order("season_id").order("player_id").range(a, b));
+}
+
+export async function player(playerId: number): Promise<Player> {
+  return unwrap(await supabase.from("player").select("*").eq("player_id", playerId).single());
+}
+
+type RawGame = Game & {
+  season: { year: number } | null; team: { name: string } | null;
+  game_opponent_scouting: Record<string, unknown> | Record<string, unknown>[] | null;
+  team_game_stats: ({ side: "my" | "opp" } & Record<string, number | null>)[];
+  opp_key_player: OppKeyPlayer[];
+};
+
+/** Every game (or one season's), with its scouting, both teams' stats and the opponent's key players. */
+export async function allGames(seasonId?: number): Promise<GameFull[]> {
+  const rows = await fetchAll<RawGame>((a, b) => {
+    let q = supabase.from("game")
+      .select("*, season(year), team(name), game_opponent_scouting(*), team_game_stats(*), opp_key_player(*)");
+    if (seasonId) q = q.eq("season_id", seasonId);
+    return q.order("game_id").range(a, b);
+  });
+  return rows.map(({ season, team, game_opponent_scouting: sc, team_game_stats: ts, opp_key_player: kp, ...g }) => {
+    const scouting = (Array.isArray(sc) ? sc[0] : sc) ?? {};
+    const side = (s: "my" | "opp") => ts.find((t) => t.side === s) ?? {};
+    return {
+      ...g, year: season?.year ?? 0, opponent: team?.name ?? "?", opp_rank: (scouting.opp_rank as number | null) ?? null,
+      sc: scouting, my: side("my"), opp: side("opp"), keyPlayers: [...kp].sort((x, y) => x.slot - y.slot),
+    };
+  }).sort((x, y) => x.year - y.year || x.week - y.week);
+}
+
+type RawLog = { player_id: number; game_id: number; player: { first_name: string; last_name: string } | null;
+  game: { week: number; season_id: number; season: { year: number } | null; team: { name: string } | null } } &
+  Record<string, unknown>;
+
+/** Box score rows for one category: one player's career, one season's, or everything. */
+export async function gameLog(category: string, filter: { playerId?: number; seasonId?: number } = {}): Promise<LogRow[]> {
+  const cat = categoryByKey(category);
+  const rows = await fetchAll<RawLog>((a, b) => {
+    let q = supabase.from(`player_game_${cat.key}`)
+      .select("*, player(first_name, last_name), game!inner(week, season_id, season(year), team(name))");
+    if (filter.playerId) q = q.eq("player_id", filter.playerId);
+    if (filter.seasonId) q = q.eq("game.season_id", filter.seasonId);
+    return q.order("game_id").order("player_id").range(a, b);
+  });
+  return rows.map((r) => ({
+    player_id: r.player_id, game_id: r.game_id,
+    player: r.player ? `${r.player.first_name} ${r.player.last_name}` : "?",
+    season_id: r.game.season_id, year: r.game.season?.year ?? 0, week: r.game.week, opponent: r.game.team?.name ?? "?",
+    stats: Object.fromEntries(cat.columns.map((c) => [c.name, Number(r[c.name] ?? 0)])),
+  })).sort((x, y) => x.year - y.year || x.week - y.week);
+}
+
+export interface RatingRow { player_id: number; season_id: number; phase: RatingPhase; attribute: string; value: number }
+
+export async function ratingsFor(playerId: number): Promise<RatingRow[]> {
+  return unwrap(await supabase.from("player_rating").select("*").eq("player_id", playerId));
+}
+
+/** One rating (Overall by default) for every player and snapshot. */
+export async function ratingHistory(attribute = "Overall"): Promise<RatingRow[]> {
+  return fetchAll<RatingRow>((a, b) => supabase.from("player_rating").select("*").eq("attribute", attribute)
+    .order("player_id").order("season_id").order("phase").range(a, b));
+}
+
+/** Replace one snapshot (player, season, phase). Blank ratings are removed. */
+export async function saveRatings(playerId: number, seasonId: number, phase: RatingPhase, ratings: Record<string, number | null>) {
+  return unwrap(await supabase.rpc("save_ratings",
+    { p_player_id: playerId, p_season_id: seasonId, p_phase: phase, p_ratings: ratings })) as number;
+}
+
+export interface AwardRow { award_id: number; season_id: number; player_id: number; award_name: string; result: string;
+  season: { year: number } | null }
+export interface AllAmericanRow { season_id: number; player_id: number; team_level: string; position: string | null;
+  season: { year: number } | null }
+
+export async function awards(playerId: number): Promise<AwardRow[]> {
+  return unwrap(await supabase.from("award").select("*, season(year)").eq("player_id", playerId));
+}
+
+export async function allAmericans(playerId: number): Promise<AllAmericanRow[]> {
+  return unwrap(await supabase.from("all_american").select("*, season(year)").eq("player_id", playerId));
+}
+
+export async function addAward(a: { season_id: number; player_id: number; award_name: string; result: string }) {
+  const { error } = await supabase.from("award").insert({ ...a, award_name: a.award_name.trim() });
+  if (error?.code === "23505") throw new Error(`He already has ${a.award_name} for that season. Remove it first to change the result.`);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteAward(awardId: number) {
+  unwrap(await supabase.from("award").delete().eq("award_id", awardId));
+}
+
+export async function addAllAmerican(a: { season_id: number; player_id: number; team_level: string; position: string | null }) {
+  unwrap(await supabase.from("all_american").upsert(a));
+}
+
+export async function deleteAllAmerican(a: { season_id: number; player_id: number; team_level: string }) {
+  unwrap(await supabase.from("all_american").delete()
+    .eq("season_id", a.season_id).eq("player_id", a.player_id).eq("team_level", a.team_level));
 }

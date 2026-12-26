@@ -45,3 +45,16 @@ export interface RosterRow {
   departure_reason: string | null;
   notes: string | null;
 }
+
+/** The permanent player row. */
+export interface Player {
+  player_id: number;
+  first_name: string;
+  last_name: string;
+  recruit_stars: number | null;
+  hometown: string | null;
+  home_state: string | null;
+  acquired_via: string | null;
+  departure_reason: string | null;
+  notes: string | null;
+}

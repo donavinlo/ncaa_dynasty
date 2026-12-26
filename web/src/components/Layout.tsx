@@ -5,6 +5,10 @@ const NAV = [
   { to: "/", label: "Overview", end: true },
   { to: "/roster", label: "Roster" },
   { to: "/games", label: "Games" },
+  { to: "/players", label: "Players" },
+  { to: "/leaders", label: "Leaders" },
+  { to: "/progression", label: "Progression" },
+  { to: "/opponents", label: "Opponents" },
   { to: "/setup", label: "Setup" },
 ];
 

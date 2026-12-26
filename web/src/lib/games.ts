@@ -24,6 +24,27 @@ export interface Game {
 export type GameRow = Game & { opponent: string; opp_rank: number | null };
 export type GameInput = Omit<Game, "game_id" | "season_id">;
 
+/** A game with everything entered for it, for analysis: scouting (sc), both box scores and key players. */
+export type GameFull = GameRow & {
+  year: number;
+  sc: Record<string, unknown>;
+  my: Record<string, number | null>;
+  opp: Record<string, number | null>;
+  keyPlayers: OppKeyPlayer[];
+};
+
+/** One player's line in one game for one stat category. */
+export interface LogRow {
+  player_id: number;
+  player: string;
+  game_id: number;
+  season_id: number;
+  year: number;
+  week: number;
+  opponent: string;
+  stats: Record<string, number>;
+}
+
 /** A row of an editable grid: any column, value or blank. */
 export type EditRow = Record<string, string | number | null | undefined>;
 

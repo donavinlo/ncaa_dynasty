@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { Suspense, lazy } from "react";
 import { Link } from "react-router";
 import { useSeason } from "../components/SeasonContext";
 import { Card, ErrorNote, Notice } from "../components/ui";
 import { POSITION_GROUPS, findArchetype } from "../domain";
 import * as api from "../lib/api";
+
+// The season summary has charts; it loads after the welcome screen so sign-in stays fast.
+const SeasonSummary = lazy(() => import("./SeasonSummary").then((m) => ({ default: m.SeasonSummary })));
 
 export function HomePage() {
   const { season, loading } = useSeason();
@@ -35,6 +39,9 @@ export function HomePage() {
   return (
     <>
       <h1>{season.year} {season.my_team}</h1>
+      <Suspense fallback={<p>Loading…</p>}>
+        <SeasonSummary season={season} roster={rows} />
+      </Suspense>
       <Card title="Roster">
         <p>{rows.length} players{season.head_coach ? ` · Coach ${season.head_coach}` : ""}</p>
         <div className="chips">{[...counts].map(([g, n]) => <span key={g} className="chip">{g} {n}</span>)}</div>
@@ -44,8 +51,6 @@ export function HomePage() {
             {" "}<Link to="/roster">Set them on the roster</Link>.</p>
         )}
       </Card>
-      <Notice>Games, ratings, stats and analysis arrive in the next phases. Until then, keep entering those in the
-        Streamlit app.</Notice>
     </>
   );
 }

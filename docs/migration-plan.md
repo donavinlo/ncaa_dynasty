@@ -55,6 +55,8 @@ Single-row saves (a game, scouting, team stats, roster edits) use the Supabase c
 | --- | --- |
 | `game_summary` | `queries.games` (result, margin, scouting, both teams' stats) |
 | `player_stats_season`, `player_stats_career` | `queries.player_stats` per category |
+
+As built, no views were needed: the app reads the tables (embedding related rows, in pages of 1,000) and totals in TypeScript (`web/src/lib/stats.ts`, `analysis.ts`).
 | `ovr_progression` | `queries.ovr_progression` |
 
 Rate stats (cmp %, passer rating, YPC) and the opponent split analysis are computed in TypeScript.
@@ -73,7 +75,7 @@ Rate stats (cmp %, passer rating, YPC) and the opponent split analysis are compu
 
 Each phase ends with something usable on the live site.
 
-**Progress:** phases 0 and 1 are live (Dec 26, 2026). Phase 2, Enter game, is built on branch `phase-2-enter-game` and needs no database migration. Next: phase 3, Player profile.
+**Progress:** phases 0 and 1 are live (Dec 26, 2026). Phase 2 (Enter game, plus playoff rounds, rivalry, weather and the opponent's rank) is on branch `phase-2-enter-game`, with two migrations. Phases 3 and 4 (Players, Overview, Leaders, Progression, Opponents) are on `phase-3-and-4`, built on top of it, with no migration; `web/test/parity.test.ts` checks their numbers against the Streamlit app on the demo dynasty. Next: phase 5, cutover.
 
 | # | Phase | Done when |
 | --- | --- | --- |

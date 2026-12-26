@@ -18,6 +18,7 @@ import {
   categoryByKey, gameLabel, matchupBoard, nextWeek, playerLabel, prepareKeyPlayers, preparePlayerStats,
 } from "../lib/games";
 import type { EditRow, GameInput, GameRow, OppKeyPlayer } from "../lib/games";
+import { refreshAnalysis } from "../lib/refresh";
 import type { Season } from "../lib/types";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -309,6 +310,7 @@ function KeyPlayers({ season, gameId }: { season: Season; gameId: number }) {
             onSave={async (rows) => {
               const n = await api.replaceOppKeyPlayers(gameId, role.key, prepareKeyPlayers(role, rows));
               await qc.invalidateQueries({ queryKey: ["oppKP", gameId] });
+              refreshAnalysis(qc);
               return `Saved ${n} ${role.label.toLowerCase()}.`;
             }}
           />
@@ -468,6 +470,7 @@ function BoxScore({ season, gameId }: { season: Season; gameId: number }) {
             onSave={async (edited) => {
               const n = await api.replacePlayerGameStats(cat.key, gameId, preparePlayerStats(cat, edited, idFor));
               await qc.invalidateQueries({ queryKey: ["pstats", catKey, gameId] });
+              refreshAnalysis(qc);
               return `Saved ${n} ${cat.label.toLowerCase()} row${n === 1 ? "" : "s"}.`;
             }}
           />
