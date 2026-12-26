@@ -9,7 +9,7 @@ import type { RosterRow } from "./types";
 const game = (over: Partial<GameRow> = {}): GameRow => ({
   game_id: 1, season_id: 1, week: 3, opponent_team_id: 9, location: "away", game_type: "regular",
   is_conference_game: false, is_rivalry_game: false, my_score: null, opp_score: null, overtimes: 0, my_rank: null, notes: null,
-  opponent: "Rival", ...over,
+  opponent: "Rival", opp_rank: null, ...over,
 });
 
 describe("game labels", () => {
@@ -19,6 +19,7 @@ describe("game labels", () => {
     expect(gameLabel(game())).toBe("Week 3: @ Rival · not played");
     expect(gameLabel(game({ my_score: 31, opp_score: 28, overtimes: 2, location: "neutral" })))
       .toBe("Week 3: vs (N) Rival · W 31-28 (2OT)");
+    expect(gameLabel(game({ opp_rank: 5 }))).toBe("Week 3: @ #5 Rival · not played");
   });
 
   it("next week follows the last one and stops at 25", () => {

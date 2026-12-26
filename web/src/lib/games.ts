@@ -19,7 +19,8 @@ export interface Game {
   my_rank: number | null;
   notes: string | null;
 }
-export type GameRow = Game & { opponent: string };
+/** A game as listed: with the opponent's name and AP rank going in (saved with the scouting). */
+export type GameRow = Game & { opponent: string; opp_rank: number | null };
 export type GameInput = Omit<Game, "game_id" | "season_id">;
 
 /** A row of an editable grid: any column, value or blank. */
@@ -38,7 +39,8 @@ const AT = { home: "vs", away: "@", neutral: "vs (N)" } as const;
 export function gameLabel(g: GameRow): string {
   const r = result(g);
   const score = r ? `${r} ${g.my_score}-${g.opp_score}${g.overtimes ? ` (${g.overtimes}OT)` : ""}` : "not played";
-  return `Week ${g.week}: ${AT[g.location]} ${g.opponent} · ${score}`;
+  const rank = g.opp_rank ? `#${g.opp_rank} ` : "";
+  return `Week ${g.week}: ${AT[g.location]} ${rank}${g.opponent} · ${score}`;
 }
 
 export function nextWeek(games: Pick<Game, "week">[]): number {

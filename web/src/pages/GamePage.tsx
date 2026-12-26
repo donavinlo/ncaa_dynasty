@@ -65,6 +65,7 @@ function GameForm({ season, game, games, onSaved }: {
     is_conference_game: game?.is_conference_game ?? false, is_rivalry_game: game?.is_rivalry_game ?? false,
     my_score: str(game?.my_score),
     opp_score: str(game?.opp_score), overtimes: str(game?.overtimes ?? 0), my_rank: str(game?.my_rank),
+    opp_rank: str(game?.opp_rank),
     notes: game?.notes ?? "",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -80,15 +81,19 @@ function GameForm({ season, game, games, onSaved }: {
         my_score: numOrNull(f.my_score), opp_score: numOrNull(f.opp_score), overtimes: numOrNull(f.overtimes) ?? 0,
         my_rank: numOrNull(f.my_rank), notes: f.notes.trim() || null,
       };
+      let id: number;
       try {
-        return await api.saveGame(season.season_id, data, game?.game_id);
+        id = await api.saveGame(season.season_id, data, game?.game_id);
       } catch (e) {
         if (String(e).includes("game_season_id_week_key")) throw new Error(`There's already a game in week ${f.week}.`);
         throw e;
       }
+      if (game || f.opp_rank.trim()) await api.saveOppRank(id, numOrNull(f.opp_rank));
+      return id;
     },
     onSuccess: async (id) => {
       qc.invalidateQueries({ queryKey: ["teams"] });
+      qc.invalidateQueries({ queryKey: ["scouting"] });
       await qc.invalidateQueries({ queryKey: ["games"] }); // so the picker knows the new game
       onSaved(id);
     },
@@ -142,6 +147,9 @@ function GameForm({ season, game, games, onSaved }: {
         <label>Your AP rank going in
           <input type="number" min={1} max={25} value={f.my_rank} onChange={set("my_rank")} placeholder="blank = unranked" />
         </label>
+        <label>Opponent's AP rank going in
+          <input type="number" min={1} max={25} value={f.opp_rank} onChange={set("opp_rank")} placeholder="blank = unranked" />
+        </label>
         <label className="wide">Notes<input value={f.notes} onChange={set("notes")} /></label>
         <div className="form-actions">
           <button type="submit" className="primary" disabled={save.isPending}>{game ? "Save result" : "Add game"}</button>
@@ -186,6 +194,9 @@ function GameDetail({ season, game, onDeleted }: { season: Season; game: GameRow
 }
 
 // --- Scouting -------------------------------------------------------------------
+/** The opponent's AP rank is entered on the Result card, so the two forms never overwrite each other. */
+const TAB_FIELDS = SCOUTING_FIELDS.filter((f) => f.name !== "opp_rank");
+
 function ScoutingForm({ gameId }: { gameId: number }) {
   const q = useQuery({ queryKey: ["scouting", gameId], queryFn: () => api.scouting(gameId) });
   if (q.isLoading) return <p>Loading…</p>;
@@ -195,11 +206,11 @@ function ScoutingForm({ gameId }: { gameId: number }) {
 function ScoutingFields({ gameId, saved }: { gameId: number; saved: Record<string, unknown> }) {
   const qc = useQueryClient();
   const [v, setV] = useState<Record<string, string>>(
-    () => Object.fromEntries(SCOUTING_FIELDS.map((f) => [f.name, str(saved[f.name])])));
+    () => Object.fromEntries(TAB_FIELDS.map((f) => [f.name, str(saved[f.name])])));
   const groups = new Map<string, ScoutingField[]>();
-  for (const f of SCOUTING_FIELDS) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
+  for (const f of TAB_FIELDS) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
   const save = useMutation({
-    mutationFn: () => api.saveScouting(gameId, Object.fromEntries(SCOUTING_FIELDS.map((f) =>
+    mutationFn: () => api.saveScouting(gameId, Object.fromEntries(TAB_FIELDS.map((f) =>
       [f.name, f.kind === "int" ? numOrNull(v[f.name]) : v[f.name].trim() || null]))),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["scouting", gameId] }),
   });
@@ -214,7 +225,7 @@ function ScoutingFields({ gameId, saved }: { gameId: number; saved: Record<strin
   return (
     <Card title="Opponent scouting">
       <p className="hint">The opponent's numbers <strong>entering</strong> this game (season to date), from the
-        schedule and stats screens.</p>
+        schedule and stats screens. Their AP rank is on the Result card above.</p>
       <datalist id="offense_style">{OFFENSE_STYLES.map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="defense_style">{DEFENSE_STYLES.map((s) => <option key={s} value={s} />)}</datalist>
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

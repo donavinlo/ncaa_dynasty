@@ -113,9 +113,13 @@ export async function rolloverRoster(fromSeasonId: number, toSeasonId: number) {
 
 // --- Games --------------------------------------------------------------------
 export async function games(seasonId: number): Promise<GameRow[]> {
-  const rows = unwrap(await supabase.from("game").select("*, team(name)").eq("season_id", seasonId).order("week"));
-  return (rows as (Game & { team: { name: string } | null })[])
-    .map(({ team, ...g }) => ({ ...g, opponent: team?.name ?? "?" }));
+  const rows = unwrap(await supabase.from("game")
+    .select("*, team(name), game_opponent_scouting(opp_rank)").eq("season_id", seasonId).order("week"));
+  type Scout = { opp_rank: number | null };
+  return (rows as (Game & { team: { name: string } | null; game_opponent_scouting: Scout | Scout[] | null })[])
+    .map(({ team, game_opponent_scouting: sc, ...g }) => ({
+      ...g, opponent: team?.name ?? "?", opp_rank: (Array.isArray(sc) ? sc[0] : sc)?.opp_rank ?? null,
+    }));
 }
 
 /** Insert a game (no id) or update one. Returns its id. */
@@ -135,6 +139,11 @@ export async function deleteGame(gameId: number) {
 
 export async function scouting(gameId: number): Promise<Record<string, unknown> | null> {
   return unwrap(await supabase.from("game_opponent_scouting").select("*").eq("game_id", gameId).maybeSingle());
+}
+
+/** Save only the opponent's AP rank (it's entered with the result); other scouting fields are kept. */
+export async function saveOppRank(gameId: number, oppRank: number | null) {
+  unwrap(await supabase.from("game_opponent_scouting").upsert({ game_id: gameId, opp_rank: oppRank }));
 }
 
 export async function saveScouting(gameId: number, values: Record<string, unknown>) {
