@@ -1,7 +1,7 @@
 // What the Enter game page sends, run against the real migrations.
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CATEGORIES, GAME_TYPES, OPP_ROLES } from "../src/domain";
+import { ALL_AMERICAN_TEAMS, CATEGORIES, GAME_TYPES, OPP_ROLES } from "../src/domain";
 import { categoryByKey, prepareKeyPlayers, preparePlayerStats } from "../src/lib/games";
 import { ALLOWED, actAs, freshDb } from "./db";
 
@@ -68,5 +68,15 @@ describe("Enter game saves", () => {
     for (const t of ["team_game_stats", "game_opponent_scouting", "opp_key_player"]) {
       expect(await one(`select count(*)::int as n from ${t}`)).toEqual({ n: 0 });
     }
+  });
+});
+
+describe("honors", () => {
+  it("All-American and All-Conference teams, both in one season; the old single conference level is gone", async () => {
+    const add = (level: string) => db.query("insert into all_american (season_id, player_id, team_level, position) values ($1, $2, $3, 'QB')",
+      [ids.season, ids.qb, level]);
+    for (const level of ALL_AMERICAN_TEAMS) await add(level); // every team the page offers is allowed
+    expect(await one("select count(*)::int as n from all_american")).toEqual({ n: ALL_AMERICAN_TEAMS.length });
+    await expect(add("conference")).rejects.toThrow(/all_american_team_level_check/);
   });
 });

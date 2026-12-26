@@ -297,7 +297,8 @@ CREATE TABLE IF NOT EXISTS award (
 CREATE TABLE IF NOT EXISTS all_american (
     season_id   INTEGER NOT NULL REFERENCES season(season_id) ON DELETE CASCADE,
     player_id   INTEGER NOT NULL REFERENCES player(player_id) ON DELETE CASCADE,
-    team_level  TEXT NOT NULL CHECK (team_level IN ('first', 'second', 'third', 'freshman', 'conference')),
+    team_level  TEXT NOT NULL CHECK (team_level IN ('first', 'second', 'third', 'freshman', 'conference_first',
+                                                    'conference_second', 'conference_third', 'conference_freshman')),
     position    TEXT,
     PRIMARY KEY (season_id, player_id, team_level)
 );

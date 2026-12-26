@@ -8,7 +8,8 @@ import { LinesChart, SERIES, assignColors } from "../components/charts";
 import { useSeason } from "../components/SeasonContext";
 import { Card, ErrorNote, Notice } from "../components/ui";
 import {
-  ALL_AMERICAN_TEAMS, AWARDS, AWARD_RESULTS, CATEGORIES, RATING_HELP, RATING_PHASES, findArchetype, ratingFormAttributes,
+  ALL_AMERICAN_TEAMS, AWARDS, AWARD_RESULTS, CATEGORIES, RATING_HELP, RATING_PHASES, TEAM_HONOR_LABELS, findArchetype,
+  ratingFormAttributes,
 } from "../domain";
 import type { RatingPhase, StatCategory } from "../domain";
 import * as api from "../lib/api";
@@ -17,6 +18,7 @@ import type { LogRow } from "../lib/games";
 import type { RosterRow } from "../lib/types";
 
 const nice = (v: string) => v.replaceAll("_", " ");
+const teamLabel = (level: string) => TEAM_HONOR_LABELS[level as keyof typeof TEAM_HONOR_LABELS] ?? `${nice(level)} team`;
 const snapshotOrder = (year: number, phase: string) => year * 10 + RATING_PHASES.indexOf(phase as RatingPhase);
 
 /** Every player ever, newest first: the latest season's row plus the span of years. */
@@ -336,7 +338,8 @@ function Honors({ playerId, seasons }: { playerId: number; seasons: RosterRow[] 
     onSuccess: refresh,
   });
   const awards = [...(awardsQ.data ?? [])].sort((x, y) => (y.season?.year ?? 0) - (x.season?.year ?? 0));
-  const aas = [...(aaQ.data ?? [])].sort((x, y) => (y.season?.year ?? 0) - (x.season?.year ?? 0));
+  const order = (level: string) => ALL_AMERICAN_TEAMS.indexOf(level as (typeof ALL_AMERICAN_TEAMS)[number]);
+  const aas = [...(aaQ.data ?? [])].sort((x, y) => (y.season?.year ?? 0) - (x.season?.year ?? 0) || order(x.team_level) - order(y.team_level));
 
   return (
     <Card title="Honors">
@@ -365,12 +368,12 @@ function Honors({ playerId, seasons }: { playerId: number; seasons: RosterRow[] 
           <ErrorNote error={addAward.error} />
         </div>
         <div>
-          <h3>All-American</h3>
-          {aas.length === 0 ? <p className="hint">No All-American teams yet.</p> : (
+          <h3>All-American & All-Conference</h3>
+          {aas.length === 0 ? <p className="hint">No All-American or All-Conference teams yet.</p> : (
             <ul className="plain">
               {aas.map((x) => (
-                <li key={`${x.season_id}-${x.team_level}`}>{x.season?.year} · <strong>{x.team_level}</strong> team{x.position ? ` · ${x.position}` : ""}{" "}
-                  <button className="link" onClick={() => window.confirm(`Remove ${x.season?.year} ${x.team_level} team?`)
+                <li key={`${x.season_id}-${x.team_level}`}>{x.season?.year} · <strong>{teamLabel(x.team_level)}</strong>{x.position ? ` · ${x.position}` : ""}{" "}
+                  <button className="link" onClick={() => window.confirm(`Remove ${x.season?.year} ${teamLabel(x.team_level)}?`)
                     && remove.mutate(() => api.deleteAllAmerican(x))}>remove</button></li>
               ))}
             </ul>
@@ -379,8 +382,14 @@ function Honors({ playerId, seasons }: { playerId: number; seasons: RosterRow[] 
             <label>Season<select value={aa.season} onChange={(e) => setAa({ ...aa, season: e.target.value })}>
               {newestFirst.map((s) => <option key={s.season_id} value={s.season_id}>{s.year}</option>)}</select></label>
             <label>Team<select value={aa.level} onChange={(e) => setAa({ ...aa, level: e.target.value })}>
-              {ALL_AMERICAN_TEAMS.map((t) => <option key={t}>{t}</option>)}</select></label>
-            <div className="form-actions"><button type="submit" disabled={addAa.isPending}>Add All-American</button></div>
+              <optgroup label="All-American">
+                {ALL_AMERICAN_TEAMS.filter((t) => !t.startsWith("conference")).map((t) => <option key={t} value={t}>{TEAM_HONOR_LABELS[t]}</option>)}
+              </optgroup>
+              <optgroup label="All-Conference">
+                {ALL_AMERICAN_TEAMS.filter((t) => t.startsWith("conference")).map((t) => <option key={t} value={t}>{TEAM_HONOR_LABELS[t]}</option>)}
+              </optgroup>
+            </select></label>
+            <div className="form-actions"><button type="submit" disabled={addAa.isPending}>Add team</button></div>
           </form>
           <ErrorNote error={addAa.error} />
         </div>

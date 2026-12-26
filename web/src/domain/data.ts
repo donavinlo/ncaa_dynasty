@@ -128,13 +128,28 @@ export const RATING_PHASES = [
   "postseason"
 ] as const;
 
+/** Postseason team selections: All-American and All-Conference, each with 1st, 2nd, 3rd and freshman teams. */
 export const ALL_AMERICAN_TEAMS = [
   "first",
   "second",
   "third",
   "freshman",
-  "conference"
+  "conference_first",
+  "conference_second",
+  "conference_third",
+  "conference_freshman"
 ] as const;
+
+export const TEAM_HONOR_LABELS: Record<(typeof ALL_AMERICAN_TEAMS)[number], string> = {
+  first: "All-American 1st team",
+  second: "All-American 2nd team",
+  third: "All-American 3rd team",
+  freshman: "Freshman All-American",
+  conference_first: "All-Conference 1st team",
+  conference_second: "All-Conference 2nd team",
+  conference_third: "All-Conference 3rd team",
+  conference_freshman: "All-Conference freshman team",
+};
 
 export const AWARD_RESULTS = [
   "winner",

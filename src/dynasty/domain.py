@@ -46,7 +46,10 @@ GAME_TYPES = [
 ]
 WEATHER = ["Clear", "Cloudy", "Rain", "Heavy rain", "Snow", "Heavy snow", "Windy", "Fog", "Dome"]
 RATING_PHASES = ["preseason", "postseason"]
-ALL_AMERICAN_TEAMS = ["first", "second", "third", "freshman", "conference"]
+ALL_AMERICAN_TEAMS = [
+    "first", "second", "third", "freshman",
+    "conference_first", "conference_second", "conference_third", "conference_freshman",
+]
 AWARD_RESULTS = ["winner", "finalist", "semifinalist"]
 
 # Free-text in the DB; these are just suggestions in the dropdowns.
