@@ -21,19 +21,23 @@ if prog.empty:
     st.stop()
 
 # --- Filters (one row) ------------------------------------------------------
-c1, c2, c3 = st.columns(3)
+c1, c2, c3, c4 = st.columns(4)
 groups = sorted(prog.position_group.dropna().unique())
 chosen_groups = c1.multiselect("Position group", groups, placeholder="All")
 years = sorted(prog.year.unique())
 chosen_years = c2.multiselect("Seasons", years, default=years)
 traits = [t for t in domain.DEV_TRAITS if t in set(prog.dev_trait)]
 chosen_traits = c3.multiselect("Dev trait", traits, placeholder="All")
+archetypes = sorted(prog.archetype_label.dropna().unique())
+chosen_archetypes = c4.multiselect("Archetype", archetypes, placeholder="All")
 
 f = prog[prog.year.isin(chosen_years)]
 if chosen_groups:
     f = f[f.position_group.isin(chosen_groups)]
 if chosen_traits:
     f = f[f.dev_trait.isin(chosen_traits)]
+if chosen_archetypes:
+    f = f[f.archetype_label.isin(chosen_archetypes)]
 if f.empty:
     st.caption("No players match these filters.")
     st.stop()
@@ -42,7 +46,8 @@ if f.empty:
 st.subheader("Player-seasons")
 st.caption("start = preseason snapshot (else roster OVR) · end = latest snapshot that season · "
            "YoY = change in start OVR from the previous season.")
-cols = ["player", "year", "position", "class_year", "dev_trait", "recruit_stars", "start_ovr", "ovr_midseason",
+cols = ["player", "year", "position", "archetype", "class_year", "dev_trait", "recruit_stars", "start_ovr",
+        "ovr_midseason",
         "end_ovr", "in_season_gain", "yoy_change", "career_gain"]
 st.dataframe(
     f[cols].sort_values(["in_season_gain", "end_ovr"], ascending=False), hide_index=True,
@@ -61,7 +66,8 @@ st.dataframe(
 # --- Who develops fastest? -------------------------------------------------
 st.subheader("What drives development?")
 dims = {"Dev trait": "dev_trait", "Class": "class_year", "Position group": "position_group",
-        "Recruit stars": "recruit_stars", "Season on roster": "season_number", "Year": "year"}
+        "Archetype": "archetype_label", "Recruit stars": "recruit_stars", "Season on roster": "season_number",
+        "Year": "year"}
 c1, c2 = st.columns(2)
 dim_label = c1.selectbox("Group by", list(dims))
 metric_label = c2.selectbox("Measure", ["In-season gain", "Year-over-year change"])

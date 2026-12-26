@@ -104,3 +104,69 @@ def threat_comparison(games: pd.DataFrame) -> pd.DataFrame:
         df = df.rename(columns={p + "name": f"{role}", p + "overall": f"{role}_ovr"})
         cols += [role, f"{role}_ovr", f"{role}_ypg_entering", f"{role}_yds_vs_us", f"{role}_src", f"{role}_diff"]
     return df[cols]
+
+
+# ---------------------------------------------------------------------------
+# Archetype matchups: opponent key players against your roster
+# ---------------------------------------------------------------------------
+def _ref_label(ref: tuple[str, str]) -> str:
+    return f"{ref[0]} {ref[1]}"
+
+
+def _roster_by_archetype(roster: pd.DataFrame) -> dict[tuple[str, str], list[str]]:
+    """(family, archetype) -> ['First Last (88)', ...], best OVR first."""
+    out: dict[tuple[str, str], list[str]] = {}
+    if roster.empty:
+        return out
+    r = roster.dropna(subset=["archetype"]).sort_values("overall", ascending=False, na_position="last")
+    for row in r.itertuples():
+        family = domain.position_family(row.position)
+        if family is None or domain.find_archetype(row.position, row.archetype) is None:
+            continue
+        ovr = "" if pd.isna(row.overall) else f" ({int(row.overall)})"
+        out.setdefault((family, row.archetype), []).append(f"{row.first_name} {row.last_name}{ovr}")
+    return out
+
+
+def _players_for(refs, by_arch) -> str:
+    names = [n for ref in refs for n in by_arch.get(ref, [])]
+    return ", ".join(dict.fromkeys(names))
+
+
+def matchup_board(key_players: pd.DataFrame, roster: pd.DataFrame) -> pd.DataFrame:
+    """One row per (opponent key player with an archetype, matchup note).
+
+    counters = archetypes that win against him, with your roster players of those archetypes;
+    he_beats = archetypes he wins against, with your players who are at risk.
+    """
+    cols = ["role", "slot", "name", "position", "overall", "archetype", "note", "why",
+            "counters", "your_counters", "he_beats", "your_at_risk"]
+    rows = []
+    by_arch = _roster_by_archetype(roster)
+    for kp in key_players.itertuples():
+        archetype = kp.archetype if isinstance(kp.archetype, str) else None
+        for note in domain.matchup_notes(kp.position, archetype):
+            rows.append({
+                "role": kp.role, "slot": kp.slot, "name": kp.name, "position": kp.position,
+                "overall": kp.overall, "archetype": archetype, "note": note.headline, "why": note.why,
+                "counters": ", ".join(map(_ref_label, note.counters)),
+                "your_counters": _players_for(note.counters, by_arch),
+                "he_beats": ", ".join(map(_ref_label, note.beaten_by_him)),
+                "your_at_risk": _players_for(note.beaten_by_him, by_arch),
+            })
+    return pd.DataFrame(rows, columns=cols)
+
+
+def results_by_opp_archetype(key_players: pd.DataFrame) -> pd.DataFrame:
+    """How opponent key players did against you, grouped by role and archetype."""
+    k = key_players.dropna(subset=["archetype"])
+    if k.empty:
+        return pd.DataFrame(columns=["role", "archetype", "players", "win_pct", "avg_vs_yards", "avg_vs_yards_diff"])
+    k = k.assign(archetype=[domain.archetype_label(p, a) for p, a in zip(k.position, k.archetype)],
+                 win=(k.result == "W").astype(float).where(k.result.notna()))
+    out = (k.groupby(["role", "archetype"])
+           .agg(players=("name", "count"), win_pct=("win", "mean"), avg_vs_yards=("vs_yards", "mean"),
+                avg_vs_yards_diff=("vs_yards_diff", "mean"))
+           .reset_index())
+    out["win_pct"] = (out["win_pct"] * 100).round(1)
+    return out.round(1)

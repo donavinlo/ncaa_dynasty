@@ -80,7 +80,7 @@ else:
     role = st.radio("Role", list(role_labels), format_func=role_labels.get, horizontal=True)
     sub = kp[kp.role == role]
     r = domain.OPP_ROLES[role]
-    show = ["year", "week", "opponent", "result", "slot", "name", "position", "class_year", "overall",
+    show = ["year", "week", "opponent", "result", "slot", "name", "position", "archetype", "class_year", "overall",
             *r.stat_cols, "yards_per_game", "vs_yards_diff"]
     st.dataframe(sub[[c for c in show if c in sub]], hide_index=True,
                  column_config={"year": st.column_config.NumberColumn("Year", format="%d")})
@@ -92,3 +92,14 @@ else:
                          color_discrete_map={"W": "#2e7d32", "L": "#c62828", "T": "#9e9e9e"},
                          labels={"overall": f"Their #1 {r.label.lower()[:-1]} OVR", "vs_yards": "Yards vs us"})
         st.plotly_chart(fig)
+
+    st.markdown("**Results by their archetype**")
+    by_arch = analysis.results_by_opp_archetype(sub)
+    if by_arch.empty:
+        st.caption("Enter archetypes for their key players on **Enter game** to see which types hurt you most.")
+    else:
+        st.caption("avg vs-yards diff = yards against you minus their per-game average entering the game "
+                   "(negative = you held them under).")
+        st.dataframe(by_arch.drop(columns="role"), hide_index=True,
+                     column_config={"win_pct": "Your win %", "avg_vs_yards": "Avg yds vs you",
+                                    "avg_vs_yards_diff": "Avg vs-yards diff"})

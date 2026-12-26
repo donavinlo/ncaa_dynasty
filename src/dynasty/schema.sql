@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS opp_key_player (
     vs_receptions      INTEGER CHECK (vs_receptions >= 0),
     vs_tackles         INTEGER CHECK (vs_tackles >= 0),
     vs_sacks           REAL    CHECK (vs_sacks >= 0),
+    archetype          TEXT,   -- last so older databases (ALTER TABLE ... ADD) have the same column order
     PRIMARY KEY (game_id, role, slot)
 );
 

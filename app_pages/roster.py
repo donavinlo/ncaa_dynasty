@@ -1,3 +1,4 @@
+import pandas as pd
 import streamlit as st
 
 from dynasty import domain, queries, repo, ui
@@ -52,7 +53,8 @@ edited = st.data_editor(
         "redshirting": col.CheckboxColumn("Redshirting", help="Redshirting THIS season"),
         "overall": col.NumberColumn("OVR", min_value=0, max_value=99, step=1),
         "dev_trait": col.SelectboxColumn("Dev", options=domain.DEV_TRAITS),
-        "archetype": col.TextColumn("Archetype"),
+        # A table column can only have one option list, so archetypes are set per position below.
+        "archetype": col.TextColumn("Archetype", disabled=True, help="Set it under **Archetypes** below."),
         "recruit_stars": col.NumberColumn("Stars", min_value=1, max_value=5, step=1),
         "hometown": col.TextColumn("Hometown"),
         "home_state": col.TextColumn("State"),
@@ -72,6 +74,54 @@ if st.button("Save roster", type="primary"):
             f"roster_editor_{sid}",
         )
 
+# ---------------------------------------------------------------------------
+# Archetypes: one tab per position family, so each dropdown lists only that position's archetypes.
+st.subheader("Archetypes")
+st.caption("Pick each player's archetype from his player card. It decides which ratings come first on "
+           "**Enter ratings** and powers the matchup notes on **Enter game**. New players show up here "
+           "once the roster is saved.")
+roster["family"] = roster.position.map(domain.position_family)
+families = [f for f in domain.ARCHETYPES if f in set(roster.family)]
+mismatched = [
+    f"{r.first_name} {r.last_name} ({r.position}: {r.archetype})"
+    for r in roster.itertuples()
+    if isinstance(r.archetype, str) and domain.find_archetype(r.position, r.archetype) is None
+]
+if mismatched:
+    st.warning("These archetypes don't belong to the player's position (did his position change?), so the "
+               "ratings form and matchup notes ignore them. Pick a new one: " + "; ".join(mismatched))
+if families:
+    picks: dict[str, pd.DataFrame] = {}
+    with st.form(f"archetypes_{sid}"):
+        for family, tab in zip(families, st.tabs(families)):
+            players = roster[roster.family == family]
+            # Keep an off-position value visible so it can be fixed.
+            options = [a.name for a in domain.ARCHETYPES[family]]
+            options += sorted(set(players.archetype.dropna()) - set(options))
+            with tab:
+                picks[family] = st.data_editor(
+                    players[["player_id", "first_name", "last_name", "position", "overall", "archetype"]],
+                    hide_index=True, key=f"arch_editor_{sid}_{family}",
+                    disabled=["player_id", "first_name", "last_name", "position", "overall"],
+                    column_config={
+                        "player_id": None,
+                        "first_name": col.TextColumn("First"), "last_name": col.TextColumn("Last"),
+                        "position": col.TextColumn("Pos"),
+                        "overall": col.NumberColumn("OVR", format="%d"),
+                        "archetype": col.SelectboxColumn("Archetype", options=options, width="medium"),
+                    },
+                )
+                st.dataframe(
+                    [{"Archetype": a.name, "Built on": ", ".join(a.built_on), "Strength": a.strength,
+                      "Weakness": a.weakness} for a in domain.ARCHETYPES[family]],
+                    hide_index=True,
+                )
+        if st.form_submit_button("Save archetypes", type="primary"):
+            changes = pd.concat(picks.values())
+            n = repo.save_archetypes(conn, sid, dict(zip(changes.player_id, changes.archetype)))
+            ui.saved(f"Saved archetypes for {n} players.", f"roster_editor_{sid}",
+                     *(f"arch_editor_{sid}_{f}" for f in families))
+
 # Re-attach a player who already exists (keeps the same player_id, so lineage stays intact).
 others = queries.players(conn)
 others = others[~others.player_id.isin(roster.player_id)]
@@ -90,14 +140,17 @@ if not others.empty:
         def _idx(options, value):
             return options.index(value) if value in options else None
 
+        # Position sits outside the form so the archetype list below follows it right away.
+        pos = st.selectbox("Position", domain.POSITIONS, index=_idx(domain.POSITIONS, d.get("position")),
+                           key=f"add_existing_pos_{pid}")
         with st.form(f"add_existing_{pid}"):
-            c = st.columns(6)
-            pos = c[0].selectbox("Position", domain.POSITIONS, index=_idx(domain.POSITIONS, d.get("position")))
-            cls = c[1].selectbox("Class", domain.CLASS_YEARS, index=_idx(domain.CLASS_YEARS, d.get("class_year")))
-            jersey = c[2].number_input("Jersey", min_value=0, max_value=99, step=1, value=d.get("jersey"))
-            ovr = c[3].number_input("OVR", min_value=0, max_value=99, step=1, value=d.get("overall"))
-            dev = c[4].selectbox("Dev trait", domain.DEV_TRAITS, index=_idx(domain.DEV_TRAITS, d.get("dev_trait")))
-            arch = c[5].text_input("Archetype", value=d.get("archetype") or "")
+            c = st.columns(5)
+            cls = c[0].selectbox("Class", domain.CLASS_YEARS, index=_idx(domain.CLASS_YEARS, d.get("class_year")))
+            jersey = c[1].number_input("Jersey", min_value=0, max_value=99, step=1, value=d.get("jersey"))
+            ovr = c[2].number_input("OVR", min_value=0, max_value=99, step=1, value=d.get("overall"))
+            dev = c[3].selectbox("Dev trait", domain.DEV_TRAITS, index=_idx(domain.DEV_TRAITS, d.get("dev_trait")))
+            arch_choices = [a.name for a in domain.archetypes_for(pos)]
+            arch = c[4].selectbox("Archetype", arch_choices, index=_idx(arch_choices, d.get("archetype")))
             if st.form_submit_button("Add to roster"):
                 if pos is None or cls is None:
                     st.error("Position and class are required.")

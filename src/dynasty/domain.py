@@ -60,30 +60,357 @@ AWARDS = [
     "Conference Offensive Player of the Year", "Conference Defensive Player of the Year",
 ]
 
-# Key ratings per position group (shown in the ratings entry form). Edit freely.
+# ---------------------------------------------------------------------------
+# Ratings and archetypes
+#
+# Source: "How player ratings work in CFB 27" (Choate's CFB 27 data plus CMad's articles).
+# Each position's list covers the ratings that build its archetypes' Overall, the ratings
+# its situations use, plus Awareness and Stamina (see RATING_HELP). Edit freely: a rating
+# dropped from a list keeps its saved values, and the entry form still shows it for any
+# snapshot that has one.
+# ---------------------------------------------------------------------------
 POSITION_ATTRIBUTES: dict[str, list[str]] = {
     "QB": ["Overall", "Throw Power", "Short Accuracy", "Medium Accuracy", "Deep Accuracy",
-           "Throw on the Run", "Throw Under Pressure", "Play Action", "Break Sack", "Speed", "Awareness"],
-    "RB": ["Overall", "Speed", "Acceleration", "Agility", "Change of Direction", "Carrying",
-           "Ball Carrier Vision", "Break Tackle", "Trucking", "Juke Move", "Spin Move", "Stiff Arm", "Catching"],
-    "FB": ["Overall", "Run Block", "Impact Blocking", "Carrying", "Trucking", "Strength", "Catching"],
-    "WR": ["Overall", "Speed", "Acceleration", "Catching", "Catch in Traffic", "Spectacular Catch",
-           "Short Route Running", "Medium Route Running", "Deep Route Running", "Release", "Jumping"],
-    "TE": ["Overall", "Catching", "Catch in Traffic", "Short Route Running", "Medium Route Running",
-           "Run Block", "Pass Block", "Speed", "Strength"],
+           "Throw on the Run", "Throw Under Pressure", "Play Action", "Break Sack", "Awareness",
+           "Speed", "Acceleration", "Carrying", "Juke Move", "Stamina"],
+    "RB": ["Overall", "Speed", "Acceleration", "Agility", "Change of Direction", "Strength", "Carrying",
+           "Ball Carrier Vision", "Break Tackle", "Trucking", "Juke Move", "Spin Move", "Stiff Arm",
+           "Toughness", "Catching", "Short Route Running", "Pass Block", "Awareness", "Stamina"],
+    "FB": ["Overall", "Lead Block", "Run Block", "Impact Blocking", "Strength", "Awareness", "Carrying",
+           "Trucking", "Catching", "Short Route Running", "Stamina"],
+    "WR": ["Overall", "Speed", "Acceleration", "Change of Direction", "Catching", "Catch in Traffic",
+           "Spectacular Catch", "Short Route Running", "Medium Route Running", "Deep Route Running", "Release",
+           "Jumping", "Strength", "Juke Move", "Ball Carrier Vision", "Awareness", "Stamina"],
+    "TE": ["Overall", "Catching", "Catch in Traffic", "Spectacular Catch", "Short Route Running",
+           "Medium Route Running", "Release", "Speed", "Acceleration", "Carrying", "Run Block", "Pass Block",
+           "Pass Block Finesse", "Strength", "Awareness", "Stamina"],
     "OL": ["Overall", "Strength", "Run Block", "Run Block Power", "Run Block Finesse",
-           "Pass Block", "Pass Block Power", "Pass Block Finesse", "Impact Blocking", "Awareness"],
+           "Pass Block", "Pass Block Power", "Pass Block Finesse", "Impact Blocking", "Lead Block",
+           "Acceleration", "Agility", "Awareness", "Stamina"],
     "DL": ["Overall", "Strength", "Block Shedding", "Power Moves", "Finesse Moves", "Pursuit",
-           "Tackle", "Speed", "Acceleration", "Play Recognition"],
-    "LB": ["Overall", "Tackle", "Hit Power", "Pursuit", "Play Recognition", "Block Shedding",
-           "Zone Coverage", "Man Coverage", "Speed"],
-    "CB": ["Overall", "Speed", "Acceleration", "Agility", "Man Coverage", "Zone Coverage", "Press",
-           "Play Recognition", "Jumping", "Catching"],
-    "S": ["Overall", "Speed", "Zone Coverage", "Man Coverage", "Play Recognition", "Tackle",
-          "Hit Power", "Pursuit"],
+           "Tackle", "Hit Power", "Speed", "Acceleration", "Play Recognition", "Awareness", "Stamina"],
+    "LB": ["Overall", "Tackle", "Hit Power", "Pursuit", "Play Recognition", "Block Shedding", "Strength",
+           "Zone Coverage", "Man Coverage", "Speed", "Acceleration", "Change of Direction",
+           "Power Moves", "Finesse Moves", "Awareness", "Stamina"],
+    "CB": ["Overall", "Speed", "Acceleration", "Change of Direction", "Man Coverage", "Zone Coverage", "Press",
+           "Strength", "Play Recognition", "Tackle", "Jumping", "Catching", "Awareness", "Stamina"],
+    "S": ["Overall", "Speed", "Acceleration", "Zone Coverage", "Man Coverage", "Play Recognition", "Tackle",
+          "Hit Power", "Pursuit", "Awareness", "Stamina"],
     "K": ["Overall", "Kick Power", "Kick Accuracy"],
     "P": ["Overall", "Kick Power", "Kick Accuracy"],
 }
+
+# Rating numbers where behavior changes (tooltips in the ratings form).
+RATING_HELP: dict[str, str] = {
+    "Awareness": "The most widely read rating. Real changes at 70, 80 and 90: 70 = defenders try jump "
+                 "swats, rushers keep using moves; 80 = rushers counter to the other side; 80→90 = CPU QB "
+                 "reads speed up. Pass breakup chance averages Awareness with coverage: 6% at 80, 42% at 90.",
+    "Stamina": "Full fatigue removes 40% of the Awareness above 25 (an 85 plays like a 61 when exhausted). "
+               "Not in any archetype's Overall, so check it on every starter.",
+    "Throw Power": "Max distance: about 46 yds at 75, 49 at 80, 56 at 90, 71 at 99.",
+    "Release": "70 = good, 85 = elite release against press.",
+    "Short Route Running": "70 = good, 85 = elite.",
+    "Medium Route Running": "70 = good, 85 = elite.",
+    "Deep Route Running": "70 = good, 85 = elite.",
+    "Juke Move": "Animation tiers: 78 = second best, 90 = best.",
+    "Trucking": "Animation tiers: 78 = second best, 90 = best.",
+    "Stiff Arm": "Animation tiers: 78 = second best, 90 = best.",
+    "Spin Move": "Animation tiers: 79 = second best, 88 = best.",
+    "Catching": "User catch timing: about 5 frames of safe early window at 70, 20 at 96+.",
+    "Catch in Traffic": "Around 70 it starts to offset tight coverage on All-American and Heisman.",
+    "Pass Block": "Stunt pickup = 0.6 × Pass Block + 0.4 × Awareness.",
+    "Finesse Moves": "Snap timing = 0.7 × Awareness + 0.3 × Finesse Moves.",
+}
+
+
+@dataclass(frozen=True)
+class Archetype:
+    name: str
+    built_on: tuple[str, ...]   # the ratings that move this archetype's Overall most (rating names above)
+    strength: str
+    weakness: str
+
+
+# Archetypes are listed per family, which is the position group except that the defensive line
+# splits into ends (EDGE) and tackles (DT): they share a ratings list but not archetypes.
+POSITION_FAMILY = {**POSITION_GROUPS, "LEDG": "EDGE", "REDG": "EDGE", "DT": "DT"}
+
+A = Archetype
+ARCHETYPES: dict[str, tuple[Archetype, ...]] = {
+    "QB": (
+        A("Pocket Passer", ("Medium Accuracy", "Deep Accuracy", "Short Accuracy", "Awareness"),
+          "Full-field reads from a clean pocket", "Little escape when protection breaks"),
+        A("Backfield Creator", ("Awareness", "Medium Accuracy", "Throw on the Run"),
+          "Bootlegs and off-schedule throws", "Can hold the ball and invite sacks"),
+        A("Dual Threat", ("Awareness", "Deep Accuracy", "Throw on the Run"),
+          "Stresses the run fit and the deep safety", "Short and Medium Accuracy may lag"),
+        A("Pure Runner", ("Acceleration", "Carrying", "Juke Move", "Awareness"),
+          "An extra runner in the option game", "Accuracy isn't in his top drivers"),
+    ),
+    "RB": (
+        A("East/West Playmaker", ("Juke Move", "Ball Carrier Vision", "Spin Move", "Acceleration"),
+          "Space, stretch and toss", "Contact between the tackles"),
+        A("Backfield Threat", ("Agility", "Spin Move", "Acceleration", "Short Route Running"),
+          "Mismatch receiver on linebackers", "Short yardage"),
+        A("Contact Seeker", ("Toughness", "Stiff Arm", "Ball Carrier Vision", "Carrying"),
+          "Repeated inside carries", "Long speed and routes"),
+        A("Elusive Bruiser", ("Juke Move", "Trucking", "Ball Carrier Vision", "Stiff Arm"),
+          "Most complete runner", "Usually not a specialist receiver"),
+        A("North/South Receiver", ("Short Route Running", "Stiff Arm", "Strength"),
+          "Physical checkdown target", "Making defenders miss"),
+        A("North/South Blocker", ("Awareness", "Strength", "Trucking"),
+          "Protection and downhill runs", "Breakaway speed"),
+    ),
+    "FB": (
+        A("Blocking", ("Lead Block", "Awareness", "Run Block"),
+          "Isolation, power, goal line", "Little threat with the ball"),
+        A("Utility", ("Carrying", "Impact Blocking", "Short Route Running"),
+          "Flats, dives, split-flow blocks", "Weaker lead blocker"),
+    ),
+    "WR": (
+        A("Speedster", ("Deep Route Running", "Catching", "Speed", "Acceleration"),
+          "Clears out safeties, takes deep shots", "Press and contested catches"),
+        A("Route Artist", ("Medium Route Running", "Short Route Running", "Release", "Catching"),
+          "Separates from man at every depth", "Smaller size and blocking"),
+        A("Elusive Route Runner", ("Change of Direction", "Catching", "Juke Move", "Medium Route Running"),
+          "Option routes and yards after the catch", "Physical corners at the line"),
+        A("Physical Route Runner", ("Short Route Running", "Release", "Catch in Traffic"),
+          "Boundary X receiver against press", "Pure top-end speed"),
+        A("Contested Specialist", ("Jumping", "Spectacular Catch", "Catch in Traffic"),
+          "Fades, red zone, third down", "Separation on sharp breaks"),
+        A("Gritty Possession", ("Short Route Running", "Catching", "Catch in Traffic"),
+          "Chains, blocking, run-pass options", "Deep separation"),
+        A("Gadget", ("Acceleration", "Ball Carrier Vision", "Change of Direction"),
+          "Screens, jet sweeps, touch passes", "Full route tree"),
+    ),
+    "TE": (
+        A("Vertical Threat", ("Spectacular Catch", "Catching", "Awareness", "Release"),
+          "Seams against linebackers and split safeties", "Inline run blocking"),
+        A("Physical Route Runner", ("Medium Route Running", "Acceleration", "Catch in Traffic"),
+          "Crossers, digs, isolated matchups", "Blocking stronger edges"),
+        A("Pure Possession", ("Medium Route Running", "Carrying", "Awareness"),
+          "Sit-down routes against zone", "Running past anyone"),
+        A("Gritty Possession", ("Catching", "Awareness", "Pass Block", "Run Block"),
+          "True every-down tight end", "No single dominant trait"),
+        A("Pure Blocker", ("Pass Block Finesse", "Run Block", "Strength"),
+          "A sixth lineman", "Little route threat"),
+    ),
+    "OL": (
+        A("Pass Protector", ("Awareness", "Pass Block", "Pass Block Power", "Pass Block Finesse"),
+          "Dropback protection and stunts", "Moving defenders in the run game"),
+        A("Raw Strength", ("Run Block Power", "Pass Block Power", "Impact Blocking"),
+          "Double teams and bull rushes", "Quick edges and long pulls"),
+        A("Agile", ("Awareness", "Run Block Finesse", "Impact Blocking"),
+          "Reach blocks, pulls, screens", "Heavy tackles over his nose"),
+        A("Well-Rounded", ("Run Block", "Run Block Power", "Run Block Finesse"),
+          "Schemes that mix zone and gap runs", "No matchup he dominates"),
+    ),
+    "EDGE": (
+        A("Speed Rusher", ("Acceleration", "Tackle", "Speed", "Finesse Moves"),
+          "Wide rush on passing downs", "Runs straight at him"),
+        A("Power Rusher", ("Power Moves", "Speed", "Acceleration", "Strength"),
+          "Collapses the edge, three-down end", "Finesse counters, dropping in coverage"),
+        A("Pure Power", ("Strength", "Hit Power", "Block Shedding"),
+          "Sets a heavy edge, slides inside", "Chasing mobile quarterbacks"),
+        A("Edge Setter", ("Play Recognition", "Tackle", "Block Shedding"),
+          "Outside runs and option", "Third-and-long rush"),
+    ),
+    "DT": (
+        A("Gap Specialist", ("Tackle", "Block Shedding", "Strength"),
+          "Nose who holds against double teams", "Little pass rush"),
+        A("Power Rusher", ("Power Moves", "Awareness", "Strength"),
+          "Pushes the pocket up the middle", "Lateral runs"),
+        A("Pure Power", ("Power Moves", "Block Shedding", "Strength"),
+          "Early-down two-way tackle", "Range and stamina"),
+        A("Speed Rusher", ("Finesse Moves", "Awareness", "Tackle"),
+          "Attacks one gap, runs stunts", "Double teams and gap runs"),
+    ),
+    "LB": (
+        A("Lurker", ("Tackle", "Zone Coverage", "Awareness", "Acceleration"),
+          "Middle zones and passing downs", "Guards climbing to him"),
+        A("Signal Caller", ("Tackle", "Pursuit", "Play Recognition"),
+          "Finds the ball, cleans up runs", "Man coverage on fast targets"),
+        A("Thumper", ("Tackle", "Pursuit", "Awareness", "Strength"),
+          "Downhill fits against heavy sets", "Space, and tight ends up the seam"),
+    ),
+    "CB": (
+        A("Bump and Run", ("Acceleration", "Speed", "Man Coverage", "Press"),
+          "Isolated press-man", "Zone eyes and run support"),
+        A("Boundary", ("Acceleration", "Play Recognition", "Change of Direction", "Tackle"),
+          "Short side, slot, run support", "Coverage ratings aren't in his top five"),
+        A("Field", ("Speed", "Acceleration", "Man Coverage", "Zone Coverage"),
+          "Covers the wide side in any call", "Physical receivers"),
+        A("Zone", ("Zone Coverage", "Acceleration", "Speed", "Awareness"),
+          "Cover 2, Cover 3, Quarters", "Press isn't in his top five"),
+    ),
+    "S": (
+        A("Coverage Specialist", ("Awareness", "Zone Coverage", "Speed"),
+          "Deep middle, halves, quarters", "Taking on blocks in the box"),
+        A("Box Specialist", ("Tackle", "Play Recognition", "Awareness"),
+          "Eighth man in the box, tight ends", "Deep range"),
+        A("Hybrid", ("Pursuit", "Awareness", "Tackle", "Speed"),
+          "Rotates between deep and the box", "Master of neither job"),
+    ),
+    # Not covered by the ratings paper: these follow the game's kicker and punter types.
+    "K": (
+        A("Accurate", ("Kick Accuracy",), "Makes the kicks he should", "Range on long field goals"),
+        A("Power", ("Kick Power",), "Long field goals and touchbacks", "Consistency"),
+    ),
+    "P": (
+        A("Accurate", ("Kick Accuracy",), "Pins punts inside the 20", "Distance"),
+        A("Power", ("Kick Power",), "Flips field position", "Placement"),
+    ),
+}
+ARCHETYPE_NAMES = sorted({a.name for family in ARCHETYPES.values() for a in family})
+
+
+def position_family(position: str | None) -> str | None:
+    return POSITION_FAMILY.get(position) if position else None
+
+
+def archetypes_for(position: str | None) -> tuple[Archetype, ...]:
+    return ARCHETYPES.get(position_family(position), ())
+
+
+def find_archetype(position: str | None, name: str | None) -> Archetype | None:
+    return next((a for a in archetypes_for(position) if a.name == name), None)
+
+
+def archetype_label(position: str | None, name: str | None) -> str | None:
+    """'WR · Speedster'. Names repeat across positions (WR and TE Physical Route Runner)."""
+    if not name or not isinstance(name, str):
+        return None
+    family = position_family(position)
+    return f"{family} · {name}" if family else name
+
+
+def rating_form_attributes(position: str | None, archetype: str | None,
+                           already_saved: list[str] | tuple[str, ...] = ()) -> list[tuple[str, bool]]:
+    """Ratings for the entry form as (rating, is_archetype_driver): Overall, the archetype's drivers,
+    the rest of the position's list, then anything already saved for the snapshot that the list no
+    longer has (so re-saving never deletes it)."""
+    base = POSITION_ATTRIBUTES.get(POSITION_GROUPS.get(position, ""), ["Overall"])
+    arch = find_archetype(position, archetype)
+    drivers = [r for r in (arch.built_on if arch else ()) if r != "Overall"]
+    ordered = ["Overall", *drivers, *base, *already_saved]
+    seen: set[str] = set()
+    out = []
+    for r in ordered:
+        if r not in seen:
+            seen.add(r)
+            out.append((r, r in drivers))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Matchups by archetype (the paper's matchup tables)
+#
+# Each row is an offensive archetype with the defenders it beats ("attack") and the
+# defenders who give it trouble ("careful"). Archetype references are (family, name);
+# the text columns keep the paper's wording, which includes non-archetype advice.
+# For an OL row, attack = rushers he handles and careful = rushers he struggles with.
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Matchup:
+    family: str
+    archetype: str
+    attack: tuple[tuple[str, str], ...]
+    careful: tuple[tuple[str, str], ...]
+    attack_text: str
+    careful_text: str
+    why: str = ""
+
+
+M = Matchup
+_SPEED_RUSHERS = (("EDGE", "Speed Rusher"), ("DT", "Speed Rusher"))
+_POWER_RUSHERS = (("EDGE", "Power Rusher"), ("DT", "Power Rusher"))
+_PURE_POWER = (("EDGE", "Pure Power"), ("DT", "Pure Power"))
+MATCHUPS: tuple[Matchup, ...] = (
+    # Receiver against corner
+    M("WR", "Speedster", (("CB", "Zone"),), (("CB", "Bump and Run"),),
+      "Zone corner in off coverage", "Bump and Run in press", "Speed needs a clean release"),
+    M("WR", "Route Artist", (("CB", "Bump and Run"), ("CB", "Field")), (("CB", "Zone"),),
+      "Bump and Run playing off, Field", "Zone corner sitting on the break", "Route breaks matter most against man"),
+    M("WR", "Elusive Route Runner", (("CB", "Bump and Run"),), (("CB", "Boundary"),),
+      "Bump and Run in space, linebackers", "Boundary corner in the slot",
+      "Boundary corners also build on Change of Direction"),
+    M("WR", "Physical Route Runner", (("CB", "Zone"), ("CB", "Field")), (("CB", "Bump and Run"),),
+      "Zone or Field corner in press", "Bump and Run with high Press", "Release and strength win the first two yards"),
+    M("WR", "Contested Specialist", (), (),
+      "Shorter corners, especially in the red zone", "A corner with high Awareness and the Knockout ability",
+      "Breakups and knockouts cancel jump balls"),
+    M("WR", "Gritty Possession", (("CB", "Zone"),), (("CB", "Bump and Run"),),
+      "Zone corners, soft Cover 3", "Bump and Run alone outside", "He finds space better than he creates it"),
+    M("WR", "Gadget", (), (("CB", "Boundary"),),
+      "Corners with low Tackle", "Boundary corner", "Boundary corners tackle well and read plays quickly"),
+    # Tight end and back against linebacker or safety
+    M("TE", "Vertical Threat", (("LB", "Thumper"), ("S", "Box Specialist")), (("S", "Coverage Specialist"),),
+      "Thumper, Box Specialist", "Coverage Specialist"),
+    M("TE", "Physical Route Runner", (("LB", "Signal Caller"),), (("S", "Hybrid"),),
+      "Signal Caller in man", "Hybrid safety"),
+    M("TE", "Pure Possession", (("LB", "Thumper"),), (("LB", "Lurker"),),
+      "Zones with a Thumper underneath", "Lurker"),
+    M("TE", "Gritty Possession", (("LB", "Thumper"),), (("LB", "Lurker"),),
+      "Zones with a Thumper underneath", "Lurker"),
+    M("TE", "Pure Blocker", (("EDGE", "Speed Rusher"),), (("EDGE", "Edge Setter"),),
+      "Speed Rusher end", "Edge Setter"),
+    M("RB", "Backfield Threat", (("LB", "Thumper"), ("LB", "Signal Caller")), (("LB", "Lurker"),),
+      "Any Thumper or Signal Caller in man", "Lurker, or a safety walked down"),
+    M("RB", "East/West Playmaker", (("LB", "Thumper"),), (("S", "Hybrid"), ("EDGE", "Edge Setter")),
+      "Thumper in space", "Hybrid safety, Edge Setter"),
+    M("RB", "Contact Seeker", (("LB", "Lurker"), ("S", "Coverage Specialist")),
+      (("LB", "Thumper"), ("DT", "Gap Specialist")),
+      "Lurker, Coverage Specialist", "Thumper, Gap Specialist"),
+    M("RB", "Elusive Bruiser", (), (("LB", "Thumper"),),
+      "Nickel and dime boxes", "Heavy box with a Thumper"),
+    # Blocker against rusher
+    M("OL", "Pass Protector", (*_SPEED_RUSHERS, *_POWER_RUSHERS), _PURE_POWER,
+      "Speed and Power Rushers, stunts", "Pure Power on run downs", "Help him with double teams and zone runs"),
+    M("OL", "Raw Strength", (*_PURE_POWER, ("DT", "Gap Specialist")), _SPEED_RUSHERS,
+      "Pure Power, Gap Specialist", "Speed Rusher", "Help him with a chip, slide or quick throw"),
+    M("OL", "Agile", _SPEED_RUSHERS, (("DT", "Gap Specialist"), *_PURE_POWER),
+      "Speed Rusher, linebackers in space", "Gap Specialist, Pure Power",
+      "Help him with angles, reach blocks, double teams"),
+    M("OL", "Well-Rounded", (), (),
+      "Average rushers of any type", "The other team's best rusher", "Help him with a slide toward the threat"),
+    # Quarterback against pressure and coverage
+    M("QB", "Pocket Passer", (), (), "Zone shells with four rushers", "Interior pressure"),
+    M("QB", "Backfield Creator", (), (), "Man coverage with backs turned", "Disciplined contain and a spy"),
+    M("QB", "Dual Threat", (), (("EDGE", "Edge Setter"), ("S", "Hybrid")),
+      "Man coverage, light boxes", "Edge Setter end, Hybrid safety"),
+    M("QB", "Pure Runner", (), (), "Two-high shells with light boxes", "Loaded boxes that force throws"),
+)
+
+
+@dataclass(frozen=True)
+class MatchupNote:
+    """What one player's archetype means for the other side. counters = archetypes on the
+    other side who win this matchup; beaten_by_him = archetypes on the other side he beats."""
+    headline: str
+    counters: tuple[tuple[str, str], ...]
+    beaten_by_him: tuple[tuple[str, str], ...]
+    why: str = ""
+
+
+def matchup_notes(position: str | None, archetype: str | None) -> list[MatchupNote]:
+    """Every matchup row that mentions this player's archetype, from the other side's view."""
+    family = position_family(position)
+    if not family or not archetype:
+        return []
+    me = (family, archetype)
+    notes = []
+    for m in MATCHUPS:
+        if (m.family, m.archetype) == me:
+            notes.append(MatchupNote(
+                f"Best against: {m.attack_text}. Struggles against: {m.careful_text}.",
+                counters=m.careful, beaten_by_him=m.attack, why=m.why))
+        elif me in m.attack:
+            notes.append(MatchupNote(f"A {m.family} {m.archetype} beats him ({m.attack_text}).",
+                                     counters=((m.family, m.archetype),), beaten_by_him=(), why=m.why))
+        elif me in m.careful:
+            notes.append(MatchupNote(f"He gives a {m.family} {m.archetype} trouble ({m.careful_text}).",
+                                     counters=(), beaten_by_him=((m.family, m.archetype),), why=m.why))
+    return notes
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +536,8 @@ SCOUTING_FIELDS: list[Field] = [
 # ---------------------------------------------------------------------------
 # Opponent key players (table opp_key_player, long format: game x role x slot)
 # ---------------------------------------------------------------------------
-OPP_PLAYER_ID_COLS = ["name", "position", "class_year", "overall"]
+# archetype sits last in the table (added after the stat columns) but is entered with the ID columns.
+OPP_PLAYER_ID_COLS = ["name", "position", "class_year", "overall", "archetype"]
 
 # Every stat column in opp_key_player, in table order. Season-to-date (entering the game)...
 OPP_PLAYER_SEASON_STATS: list[StatColumn] = [

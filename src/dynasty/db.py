@@ -95,6 +95,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 conn.execute("ALTER TABLE team DROP COLUMN year")
     _seed_teams(conn)
 
+    if "archetype" not in {r["name"] for r in conn.execute("PRAGMA table_info(opp_key_player)")}:
+        with conn:
+            conn.execute("ALTER TABLE opp_key_player ADD COLUMN archetype TEXT")
+
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(game_opponent_scouting)")}
     if "top_passer_name" not in cols:
         return

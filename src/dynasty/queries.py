@@ -254,6 +254,7 @@ def ovr_progression(conn: sqlite3.Connection) -> pd.DataFrame:
         return ps
     ps = _to_numeric(ps, ["roster_ovr", "recruit_stars"])
     ps["position_group"] = ps["position"].map(domain.POSITION_GROUPS)
+    ps["archetype_label"] = [domain.archetype_label(p, a) for p, a in zip(ps["position"], ps["archetype"])]
     snaps = read_df(conn, "SELECT player_id, season_id, phase, value FROM player_rating WHERE attribute = 'Overall'")
     for phase in domain.RATING_PHASES:
         col = f"ovr_{phase}"

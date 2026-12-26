@@ -31,13 +31,18 @@ st.caption(" · ".join(b for b in bio if b))
 
 if not lineage.empty:
     latest = lineage.iloc[-1]
-    c = st.columns(4)
+    c = st.columns(5)
     c[0].metric("Seasons", len(lineage))
     c[1].metric("Current OVR", ui.int_or_none(latest.overall) or "—",
                 delta=(int(latest.overall - lineage.iloc[0].overall)
                        if len(lineage) > 1 and lineage.overall.notna().all() else None))
     c[2].metric("Position", latest.position)
     c[3].metric("Dev trait", latest.dev_trait or "—")
+    c[4].metric("Archetype", latest.archetype if isinstance(latest.archetype, str) else "—")
+    arch = domain.find_archetype(latest.position, latest.archetype)
+    if arch:
+        st.caption(f"**{arch.name}** · built on {', '.join(arch.built_on)} · "
+                   f"good at: {arch.strength.lower()} · weak spot: {arch.weakness.lower()}")
 
     st.subheader("Career path")
     st.dataframe(lineage.drop(columns=["season_id"]), hide_index=True,
@@ -101,18 +106,26 @@ with tab_enter:
         year = c1.selectbox("Season", list(year_to_sid)[::-1])
         phase = c2.selectbox("Phase", domain.RATING_PHASES)
         r_sid = int(year_to_sid[year])
-        position = lineage.set_index("year").loc[year, "position"]
-        attrs = domain.POSITION_ATTRIBUTES.get(domain.POSITION_GROUPS.get(position, ""), ["Overall"])
+        season_row = lineage.set_index("year").loc[year]
+        position, archetype = season_row["position"], season_row["archetype"]
         existing = ratings[(ratings.season_id == r_sid) & (ratings.phase == phase)].set_index("attribute")["value"] \
             if not ratings.empty else pd.Series(dtype=int)
+        attrs = domain.rating_form_attributes(position, archetype, list(existing.index))
         with st.form(f"ratings_{pid}_{r_sid}_{phase}"):
-            st.caption(f"Key {position} ratings. Edit the list in `src/dynasty/domain.py` → POSITION_ATTRIBUTES.")
+            arch = domain.find_archetype(position, archetype)
+            st.caption(
+                (f"★ = ratings that build a {arch.name}'s Overall, listed first. " if arch else
+                 "Set an archetype on the Roster page to list its key ratings first. ")
+                + f"Key {position} ratings come from `src/dynasty/domain.py` → POSITION_ATTRIBUTES. "
+                "Hover the ? for the numbers where a rating changes behavior."
+            )
             values = {}
             cols = st.columns(4)
-            for i, attr in enumerate(attrs):
+            for i, (attr, is_driver) in enumerate(attrs):
                 values[attr] = cols[i % 4].number_input(
-                    attr, min_value=0, max_value=99, step=1,
+                    f"★ {attr}" if is_driver else attr, min_value=0, max_value=99, step=1,
                     value=int(existing[attr]) if attr in existing else None,
+                    help=domain.RATING_HELP.get(attr), key=f"r_{pid}_{r_sid}_{phase}_{attr}",
                 )
             if st.form_submit_button("Save ratings", type="primary"):
                 n = repo.save_ratings(conn, pid, r_sid, phase, values)

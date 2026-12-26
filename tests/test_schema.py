@@ -41,8 +41,9 @@ def test_empty_db_queries_dont_crash(conn):
 
 
 def test_opp_key_player_matches_domain(conn):
+    id_cols = [c for c in domain.OPP_PLAYER_ID_COLS if c != "archetype"]
     assert _columns(conn, "opp_key_player") == [
-        "game_id", "role", "slot", *domain.OPP_PLAYER_ID_COLS, *domain.OPP_PLAYER_STATS,
+        "game_id", "role", "slot", *id_cols, *domain.OPP_PLAYER_STATS, "archetype",
     ]
     for role in domain.OPP_ROLES.values():
         assert set(role.stat_cols) <= set(domain.OPP_PLAYER_STATS), role.key

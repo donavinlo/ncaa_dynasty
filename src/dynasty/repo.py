@@ -263,6 +263,14 @@ def rollover_roster(conn: sqlite3.Connection, from_season_id: int, to_season_id:
     return counts
 
 
+def save_archetypes(conn: sqlite3.Connection, season_id: int, archetypes: Mapping[int, Any]) -> int:
+    """Set player_id -> archetype on this season's roster (blank clears it)."""
+    rows = [(clean(a), int(pid), season_id) for pid, a in archetypes.items()]
+    with conn:
+        conn.executemany("UPDATE player_season SET archetype = ? WHERE player_id = ? AND season_id = ?", rows)
+    return len(rows)
+
+
 def save_ratings(
     conn: sqlite3.Connection, player_id: int, season_id: int, phase: str, ratings: Mapping[str, Any]
 ) -> int:
@@ -351,7 +359,7 @@ def replace_opp_key_players(conn: sqlite3.Connection, game_id: int, role_key: st
         name = clean(r.get("name"))
         values = [clean(r.get(c)) for c in role.stat_cols]
         if name is None:
-            if any(v is not None for v in [clean(r.get("overall")), *values]):
+            if any(v is not None for v in [clean(r.get("overall")), clean(r.get("archetype")), *values]):
                 raise ValueError(f"{role.label}: every row with numbers needs a name.")
             continue
         stats = []
@@ -359,7 +367,7 @@ def replace_opp_key_players(conn: sqlite3.Connection, game_id: int, role_key: st
             is_float = domain.OPP_PLAYER_STATS[c].is_float
             stats.append(None if v is None else (float(v) if is_float else int(round(float(v)))))
         rows.append([game_id, role.key, len(rows) + 1, name, clean(r.get("position")),
-                     clean(r.get("class_year")), _int(r.get("overall")), *stats])
+                     clean(r.get("class_year")), _int(r.get("overall")), clean(r.get("archetype")), *stats])
     cols = ["game_id", "role", "slot", *domain.OPP_PLAYER_ID_COLS, *role.stat_cols]
     with conn:
         conn.execute("DELETE FROM opp_key_player WHERE game_id = ? AND role = ?", (game_id, role.key))

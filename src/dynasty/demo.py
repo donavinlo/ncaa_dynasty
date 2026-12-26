@@ -31,7 +31,8 @@ def _new_player(rng: random.Random, position: str, class_year: str) -> dict:
         "player_id": None, "first_name": rng.choice(FIRST), "last_name": rng.choice(LAST),
         "position": position, "jersey": rng.randint(1, 99), "class_year": class_year,
         "redshirting": False, "overall": rng.randint(62, 92),
-        "dev_trait": rng.choice(domain.DEV_TRAITS), "archetype": None,
+        "dev_trait": rng.choice(domain.DEV_TRAITS),
+        "archetype": rng.choice(domain.archetypes_for(position)).name,
         "recruit_stars": rng.randint(2, 5), "hometown": None, "home_state": None,
         "acquired_via": "initial_roster" if class_year != "FR" else "recruit", "departure_reason": None,
     }
@@ -82,6 +83,7 @@ def _play_season(conn: sqlite3.Connection, rng: random.Random, season_id: int, o
         att = rng.randint(25, 40)
         repo.replace_opp_key_players(conn, game_id, "passer", pd.DataFrame([{
             "name": name(), "position": "QB", "overall": rng.randint(68, 93), "games": gp,
+            "archetype": rng.choice(domain.archetypes_for("QB")).name,
             "completions": rng.randint(15, 24) * gp, "attempts": att * gp, "yards": rng.randint(170, 320) * gp,
             "touchdowns": rng.randint(1, 3) * gp, "interceptions": rng.randint(0, 1) * gp,
             "vs_attempts": att, "vs_completions": int(att * 0.6), "vs_yards": opp_pass,
@@ -89,12 +91,14 @@ def _play_season(conn: sqlite3.Connection, rng: random.Random, season_id: int, o
         }]))
         repo.replace_opp_key_players(conn, game_id, "rusher", pd.DataFrame([{
             "name": name(), "position": "HB", "overall": rng.randint(66, 92), "games": gp,
+            "archetype": rng.choice(domain.archetypes_for("HB")).name,
             "attempts": rng.randint(12, 22) * gp, "yards": rng.randint(50, 130) * gp,
             "touchdowns": rng.randint(0, 2) * gp, "vs_attempts": rng.randint(10, 24),
             "vs_yards": int(opp_rush * 0.6), "vs_touchdowns": rng.randint(0, 2),
         }]))
         repo.replace_opp_key_players(conn, game_id, "receiver", pd.DataFrame([{
             "name": name(), "position": pos, "overall": rng.randint(66, 92), "games": gp,
+            "archetype": rng.choice(domain.archetypes_for(pos)).name,
             "receptions": rng.randint(3, 8) * gp, "yards": rng.randint(40, 110) * gp,
             "touchdowns": rng.randint(0, 1) * gp, "vs_receptions": rng.randint(1, 9),
             "vs_yards": rng.randint(15, 140), "vs_touchdowns": rng.randint(0, 2),
