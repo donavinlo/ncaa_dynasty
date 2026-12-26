@@ -51,7 +51,24 @@ uv run python -m dynasty.demo                                    # writes data/d
 uv run python scripts/sqlite_to_supabase_sql.py data/demo.db > demo_import.sql
 ```
 
-Paste `demo_import.sql` into the **dev** project's SQL editor and run it. Re-run it any time to reset dev to a clean demo.
+Paste `demo_import.sql` into the **dev** project's SQL editor and run it. Re-run it any time to reset dev to a clean demo. Check the project name in the dashboard's top bar first: the file wipes all dynasty data in whichever project runs it.
+
+The dev login is a separate account with its own user id, even with the same email. If the app says "No teams are visible", the allowlist has the wrong id. Add the right one by email:
+
+```sql
+insert into public.allowed_user (user_id)
+select id from auth.users where email = 'you@example.com';
+```
+
+### What moves from dev to production
+
+Nothing is copied between the two databases. Each kind of change takes its own route:
+
+| What changed | Example | How it reaches production |
+| --- | --- | --- |
+| Your data | A game you logged | It doesn't. Dev holds fake data; enter real data on the live site. |
+| App code | A new screen | Merge to `main`; the live site redeploys. |
+| Database structure | A new table, column or function | A migration file, run by hand in each project's SQL editor (steps below) |
 
 ### Making a change
 
