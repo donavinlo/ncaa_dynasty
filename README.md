@@ -2,6 +2,8 @@
 
 A personal stat tracker for an NCAA 27 dynasty. It records game results, opponent scouting, team and player box scores, player ratings over time, and awards. It's a local web app that runs on Mac and Windows: Python + SQLite + Streamlit.
 
+> **New:** a phone-friendly web version (React + Supabase, hosted on GitHub Pages) is being built in [web/](web/README.md). It covers seasons, teams and the roster so far; this Streamlit app keeps working until it covers everything. See [docs/migration-plan.md](docs/migration-plan.md).
+
 ## Setup (once per machine)
 
 **1. Install uv** (it manages Python and dependencies for you):

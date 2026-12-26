@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -228,3 +228,6 @@ data/
 # Per-machine settings (DB path differs between Mac and Windows)
 local_settings.toml
 .DS_Store
+
+# Supabase import files hold dynasty data (scripts/sqlite_to_supabase_sql.py)
+*_import.sql

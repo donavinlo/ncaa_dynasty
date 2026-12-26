@@ -1,0 +1,107 @@
+/* Mobile-first styles. One accent color; everything else neutral. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1c2330;
+  --muted: #5b6475;
+  --border: #dde1e7;
+  --accent: #14213d;
+  --accent-2: #257de0;
+  --ok: #1e7b34;
+  --warn: #9a6700;
+  --error: #c62828;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1 { font-size: 1.4rem; margin: 0.2rem 0 1rem; }
+h2 { font-size: 1.05rem; margin: 0; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
+
+/* Layout */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem; background: var(--accent); color: #fff;
+}
+.brand { font-weight: 700; }
+.topbar nav { display: flex; gap: 0.25rem; overflow-x: auto; flex: 1; }
+.topbar nav a {
+  color: #d7deea; text-decoration: none; padding: 0.35rem 0.7rem; border-radius: 999px; white-space: nowrap;
+}
+.topbar nav a.active { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.topbar select { max-width: 100%; }
+.content { padding: 1rem; max-width: 1200px; margin: 0 auto; }
+.center-card {
+  max-width: 380px; margin: 12vh auto; padding: 1.5rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+
+/* Building blocks */
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1rem; margin-bottom: 1rem;
+}
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.hint { color: var(--muted); font-size: 0.9rem; margin: 0.3rem 0 0.7rem; }
+.notice { padding: 0.7rem 0.9rem; border-radius: var(--radius); margin-bottom: 1rem; border: 1px solid; }
+.notice button { margin-left: 0.5rem; }
+.notice-info { background: #eef5fd; border-color: #c6dcf5; }
+.notice-ok { background: #edf7ef; border-color: #bfe0c6; color: var(--ok); }
+.notice-warn { background: #fdf6e7; border-color: #ecd9a8; color: var(--warn); }
+.error { color: var(--error); }
+.stack { display: grid; gap: 0.8rem; }
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.8rem; }
+.chip {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 999px;
+  padding: 0.25rem 0.75rem; font-size: 0.9rem;
+}
+.chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.code { background: #f1f3f6; padding: 0.6rem; border-radius: 6px; overflow-x: auto; }
+
+/* Forms: big enough to tap on a phone */
+label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+label.check { display: flex; align-items: center; gap: 0.4rem; color: var(--text); }
+input, select, button { font: inherit; font-size: 16px; /* 16px stops iOS zooming on focus */ }
+input, select {
+  padding: 0.45rem 0.55rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text);
+  min-height: 40px; min-width: 0;
+}
+input.narrow { width: 6rem; }
+input.search { width: 100%; margin-bottom: 0.6rem; }
+button {
+  padding: 0.45rem 0.9rem; border-radius: 8px; border: 1px solid var(--border); background: #fff;
+  color: var(--text); min-height: 40px; cursor: pointer;
+}
+button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+button.link { border: 0; background: none; color: var(--accent-2); padding: 0; min-height: 0; }
+button:disabled { opacity: 0.5; cursor: default; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; align-items: end; }
+.form-grid .wide { grid-column: span 2; }
+.form-actions { display: flex; align-items: flex-end; }
+
+/* Tables */
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td input { width: 100%; min-width: 7rem; }
+td input.narrow { min-width: 4.5rem; }
+
+/* AG Grid */
+/* Grids grow with their rows (domLayout autoHeight), so the page scrolls normally on a phone. */
+.grid-wrap { width: 100%; }
+.cell-warn { background: #fdecea; color: var(--error); }
+.cell-select { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; padding: 0 0.4rem; }
+
+@media (max-width: 560px) {
+  .content { padding: 0.75rem; }
+  .topbar select { order: 3; width: 100%; } /* season picker on its own line under the nav */
+  .form-grid .wide { grid-column: span 1; }
+}

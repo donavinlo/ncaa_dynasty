@@ -17,7 +17,7 @@ Browser (phone or computer)
 ```
 
 | Piece | Choice | Why |
-|---|---|---|
+| --- | --- | --- |
 | Build | Vite + React + TypeScript | Standard, fast, static output |
 | Routing | React Router with hash URLs (`#/roster`) | GitHub Pages can't serve other paths to the app; hash URLs avoid 404s on refresh |
 | Data | `@supabase/supabase-js` + TanStack Query | Caching, loading states and refetch after saves |
@@ -40,7 +40,7 @@ The Postgres schema has the same tables and columns as `src/dynasty/schema.sql`,
 Saves that delete and re-insert rows must not half-finish, so they run inside the database:
 
 | Function | Replaces (Python) |
-|---|---|
+| --- | --- |
 | `save_ratings(player, season, phase, ratings jsonb)` | `repo.save_ratings` |
 | `replace_opp_key_players(game, role, rows jsonb)` | `repo.replace_opp_key_players` |
 | `replace_player_game_stats(category, game, rows jsonb)` | `repo.replace_player_game_stats` |
@@ -52,7 +52,7 @@ Single-row saves (a game, scouting, team stats, roster edits) use the Supabase c
 ### Views
 
 | View | Replaces |
-|---|---|
+| --- | --- |
 | `game_summary` | `queries.games` (result, margin, scouting, both teams' stats) |
 | `player_stats_season`, `player_stats_career` | `queries.player_stats` per category |
 | `ovr_progression` | `queries.ovr_progression` |
@@ -73,8 +73,10 @@ Rate stats (cmp %, passer rating, YPC) and the opponent split analysis are compu
 
 Each phase ends with something usable on the live site.
 
+**Progress:** phases 0 and 1 are built and tested (Dec 26, 2026). They go live once the one-time setup below is done. Next: phase 2, Enter game.
+
 | # | Phase | Done when |
-|---|---|---|
+| --- | --- | --- |
 | 0 | **Foundation**: `web/` scaffold, SQL migration with policies and functions, login screen, app shell, GitHub Pages deploy | You can log in at the Pages URL and see an empty app |
 | 1 | **Setup and roster**: seasons, teams, roster grid, archetypes with per-row dropdowns, carry over returning players | A season's roster can be entered on a phone |
 | 2 | **Enter game**: result, scouting, key players (per-row archetype), matchup notes, team stats, player box scores | A full game can be entered |
