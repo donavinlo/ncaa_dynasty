@@ -78,7 +78,7 @@ CREATE INDEX IF NOT EXISTS ix_player_season_season ON player_season(season_id);
 CREATE TABLE IF NOT EXISTS player_rating (
     player_id  INTEGER NOT NULL,
     season_id  INTEGER NOT NULL,
-    phase      TEXT NOT NULL CHECK (phase IN ('preseason', 'midseason', 'postseason')),
+    phase      TEXT NOT NULL CHECK (phase IN ('preseason', 'postseason')),
     attribute  TEXT NOT NULL,
     value      INTEGER NOT NULL CHECK (value BETWEEN 0 AND 99),
     PRIMARY KEY (player_id, season_id, phase, attribute),

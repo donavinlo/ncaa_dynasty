@@ -238,7 +238,7 @@ def ovr_progression(conn: sqlite3.Connection) -> pd.DataFrame:
     """One row per player-season: OVR at each phase, in-season gain and year-over-year change.
 
     start_ovr = preseason snapshot, else the roster OVR; end_ovr = latest snapshot that season
-    (post > mid > pre), else the roster OVR. yoy_change compares start_ovr with the previous season's start_ovr.
+    (post, else pre), else the roster OVR. yoy_change compares start_ovr with the previous season's start_ovr.
     """
     ps = read_df(
         conn,
@@ -262,7 +262,7 @@ def ovr_progression(conn: sqlite3.Connection) -> pd.DataFrame:
         ps = ps.merge(sub, on=["player_id", "season_id"], how="left")
         ps = _to_numeric(ps, [col])
     ps["start_ovr"] = ps["ovr_preseason"].fillna(ps["roster_ovr"])
-    ps["end_ovr"] = (ps["ovr_postseason"].fillna(ps["ovr_midseason"]).fillna(ps["ovr_preseason"])
+    ps["end_ovr"] = (ps["ovr_postseason"].fillna(ps["ovr_preseason"])
                      .fillna(ps["roster_ovr"]))
     ps["in_season_gain"] = ps["end_ovr"] - ps["start_ovr"]
     ps["season_number"] = ps.groupby("player_id").cumcount() + 1

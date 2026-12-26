@@ -189,8 +189,8 @@ function RatingProgression({ ratings, seasons, onEnter }: { ratings: api.RatingR
   const [picked, setPicked] = useState<string[]>(() => attrs.slice(0, 5));
   const [colors, setColors] = useState(() => assignColors(attrs.slice(0, 5), new Map()));
   if (!ratings.length) {
-    return <p className="hint">No rating snapshots yet. <button className="link" onClick={onEnter}>Enter some</button> (preseason,
-      midseason and postseason give the finest progression).</p>;
+    return <p className="hint">No rating snapshots yet. <button className="link" onClick={onEnter}>Enter some</button>: a preseason
+      and a postseason snapshot each season show how much he developed.</p>;
   }
   const snaps = [...new Map(ratings.map((r) => [`${yearOf(r.season_id)} ${r.phase}`, snapshotOrder(yearOf(r.season_id), r.phase)]))]
     .sort((a, b) => a[1] - b[1]).map(([label]) => label);

@@ -55,7 +55,7 @@ export function ProgressionPage() {
     <>
       <h1>Player progression</h1>
       <p className="hint">OVR and ratings over time for everyone who has been on your roster. More snapshots give finer progression:
-        enter preseason, midseason and postseason ratings on a <Link to="/players">player's profile</Link>.</p>
+        enter preseason and postseason ratings on a <Link to="/players">player's profile</Link>.</p>
       <ErrorNote error={rosterQ.error ?? ovrQ.error} />
       <Card>
         <ChipFilter label="Position group" options={allGroups} picked={groups} onChange={setGroups} />
@@ -72,7 +72,7 @@ export function ProgressionPage() {
       {f.length === 0 ? <p className="hint">No players match these filters.</p> : (
         <>
           <Card title="Player-seasons">
-            <p className="hint">Start = preseason snapshot (else roster OVR) · End = latest snapshot that season · YoY = change in start
+            <p className="hint">Start = preseason snapshot (else roster OVR) · End = postseason snapshot (else preseason, else roster OVR) · YoY = change in start
               OVR from the previous season.</p>
             <DataTable rows={f} rowKey={(r) => `${r.player_id}-${r.season_id}`} sort={{ key: "gain", desc: true }} limit={25} columns={[
               { key: "player", label: "Player", value: (r) => r.player, render: (r) => <Link to={`/players?id=${r.player_id}`}>{r.player}</Link> },
@@ -83,7 +83,6 @@ export function ProgressionPage() {
               { key: "dev", label: "Dev", value: (r) => r.dev_trait },
               { key: "stars", label: "★", value: (r) => r.recruit_stars },
               { key: "start", label: "Start", value: (r) => r.startOvr },
-              { key: "mid", label: "Mid", value: (r) => r.ovrMid },
               { key: "end", label: "End", value: (r) => r.endOvr },
               { key: "gain", label: "In-season", value: (r) => r.inSeasonGain, signed: true },
               { key: "yoy", label: "YoY", value: (r) => r.yoyChange, signed: true },
@@ -157,7 +156,7 @@ function Trajectories({ rows }: { rows: ProgressionRow[] }) {
     for (const r of rows.filter((x) => shown.includes(x.player_id))) {
       const m = points.get(r.player_id) ?? new Map<string, number>();
       if (r.startOvr !== null) { m.set(`${r.year} start`, r.startOvr); order.set(`${r.year} start`, r.year * 10); }
-      if (r.endOvr !== null && (r.ovrMid !== null || r.ovrPost !== null)) { m.set(`${r.year} end`, r.endOvr); order.set(`${r.year} end`, r.year * 10 + 5); }
+      if (r.endOvr !== null && r.ovrPost !== null) { m.set(`${r.year} end`, r.endOvr); order.set(`${r.year} end`, r.year * 10 + 5); }
       points.set(r.player_id, m);
     }
   } else {

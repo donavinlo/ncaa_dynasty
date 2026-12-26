@@ -182,13 +182,13 @@ export interface ProgressionRow {
   player_id: number; player: string; year: number; season_id: number; position: string; positionGroup: string;
   class_year: string; dev_trait: string | null; archetype: string | null; archetypeLabel: string | null;
   recruit_stars: number | null; seasonNumber: number;
-  ovrPre: number | null; ovrMid: number | null; ovrPost: number | null;
+  ovrPre: number | null; ovrPost: number | null;
   startOvr: number | null; endOvr: number | null; inSeasonGain: number | null; yoyChange: number | null; careerGain: number | null;
 }
 
 /**
  * One row per player-season. start = preseason snapshot, else the roster OVR; end = the latest snapshot that season
- * (post > mid > pre), else the roster OVR. yoy compares start with the previous season's start.
+ * (post, else pre), else the roster OVR. yoy compares start with the previous season's start.
  */
 export function ovrProgression(roster: RosterRow[], overall: RatingRow[]): ProgressionRow[] {
   const snap = new Map(overall.map((r) => [`${r.player_id}-${r.season_id}-${r.phase}`, r.value]));
@@ -200,15 +200,15 @@ export function ovrProgression(roster: RosterRow[], overall: RatingRow[]): Progr
     let prevStart: number | null = null;
     let firstStart: number | null = null;
     seasons.forEach((r, i) => {
-      const [pre, mid, post] = RATING_PHASES.map((p) => snap.get(`${r.player_id}-${r.season_id}-${p}`) ?? null);
+      const [pre, post] = RATING_PHASES.map((p) => snap.get(`${r.player_id}-${r.season_id}-${p}`) ?? null);
       const startOvr = pre ?? r.overall;
-      const endOvr = post ?? mid ?? pre ?? r.overall;
+      const endOvr = post ?? pre ?? r.overall;
       if (i === 0) firstStart = startOvr;
       out.push({
         player_id: r.player_id, player: `${r.first_name} ${r.last_name}`, year: r.year, season_id: r.season_id,
         position: r.position, positionGroup: POSITION_GROUPS[r.position], class_year: r.class_year, dev_trait: r.dev_trait,
         archetype: r.archetype, archetypeLabel: archetypeLabel(r.position, r.archetype), recruit_stars: r.recruit_stars,
-        seasonNumber: i + 1, ovrPre: pre, ovrMid: mid, ovrPost: post, startOvr, endOvr,
+        seasonNumber: i + 1, ovrPre: pre, ovrPost: post, startOvr, endOvr,
         inSeasonGain: startOvr !== null && endOvr !== null ? endOvr - startOvr : null,
         yoyChange: i > 0 && startOvr !== null && prevStart !== null ? startOvr - prevStart : null,
         careerGain: endOvr !== null && firstStart !== null ? endOvr - firstStart : null,

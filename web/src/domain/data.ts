@@ -125,7 +125,6 @@ export const GAME_TYPE_LABELS: Record<(typeof GAME_TYPES)[number], string> = {
 
 export const RATING_PHASES = [
   "preseason",
-  "midseason",
   "postseason"
 ] as const;
 

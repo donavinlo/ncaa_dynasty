@@ -12,7 +12,7 @@ conn = ui.conn()
 st.title("Player progression")
 st.caption(
     "OVR and ratings over time for everyone who has been on your roster. More snapshots give finer "
-    "progression: enter preseason, midseason and postseason ratings on **Player profile → Enter ratings**."
+    "progression: enter preseason and postseason ratings on **Player profile → Enter ratings**."
 )
 
 prog = queries.ovr_progression(conn)
@@ -44,10 +44,9 @@ if f.empty:
 
 # --- Biggest movers ---------------------------------------------------------
 st.subheader("Player-seasons")
-st.caption("start = preseason snapshot (else roster OVR) · end = latest snapshot that season · "
+st.caption("start = preseason snapshot (else roster OVR) · end = postseason snapshot (else preseason, else roster OVR) · "
            "YoY = change in start OVR from the previous season.")
 cols = ["player", "year", "position", "archetype", "class_year", "dev_trait", "recruit_stars", "start_ovr",
-        "ovr_midseason",
         "end_ovr", "in_season_gain", "yoy_change", "career_gain"]
 st.dataframe(
     f[cols].sort_values(["in_season_gain", "end_ovr"], ascending=False), hide_index=True,
@@ -55,7 +54,6 @@ st.dataframe(
         "year": st.column_config.NumberColumn("Year", format="%d"),
         "recruit_stars": st.column_config.NumberColumn("★", format="%d"),
         "start_ovr": st.column_config.NumberColumn("Start OVR", format="%d"),
-        "ovr_midseason": st.column_config.NumberColumn("Mid OVR", format="%d"),
         "end_ovr": st.column_config.NumberColumn("End OVR", format="%d"),
         "in_season_gain": st.column_config.NumberColumn("In-season +/-", format="%+d"),
         "yoy_change": st.column_config.NumberColumn("YoY +/-", format="%+d"),

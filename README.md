@@ -51,7 +51,7 @@ uv run pytest
    - Below it, fill in their **key players**: passers, rushers, receivers and (optionally) defensive leaders. Each row has name, position, class, OVR, archetype, season-to-date stats entering the game (GP = games played) and, optionally, what that player did against you. Put their leader in row 1. For receivers, enter both the receptions leader and the yards leader. Once a key player has an archetype, **Matchups by archetype** shows which archetypes beat him, which ones he beats, and which of your players have them.
    - Fill in **Team stats** (both sides).
    - Fill in each player stat tab.
-5. **Ratings:** on **Player profile → Enter ratings**, save a preseason, midseason and postseason snapshot for each player (OVR plus the key attributes for their position). The ratings that build the player's archetype are marked ★ and listed first. Hover a rating's **?** to see the numbers where it changes behavior (for example Awareness at 70, 80 and 90). **Player progression** uses these snapshots to show in-season gains, year-over-year jumps, and development broken down by dev trait, class, position, archetype or recruit stars.
+5. **Ratings:** on **Player profile → Enter ratings**, save a preseason and a postseason snapshot for each player (OVR plus the key attributes for their position). The ratings that build the player's archetype are marked ★ and listed first. Hover a rating's **?** to see the numbers where it changes behavior (for example Awareness at 70, 80 and 90). **Player progression** uses these snapshots to show in-season gains, year-over-year jumps, and development broken down by dev trait, class, position, archetype or recruit stars.
 6. **Next season:** on Setup → Teams, click **Copy all 2026 teams to 2027** and make any realignment edits for 2027. (Creating the season also offers to copy the list.) Then, on Setup → Seasons, create the next year with "carry over" checked. Returning players keep their `player_id`, their class advances (FR → SO, redshirts become RS FR), and seniors are marked graduated. Before you do this, set *Departure* on the roster for anyone drafted or transferring out.
 
 ## Where your data lives
@@ -98,7 +98,7 @@ tests/                  pytest: schema↔config drift, formulas, lineage/rollove
 - `game` holds one row per game. `game_opponent_scouting` is the opponent's profile at kickoff. `team_game_stats` has one row for each side (`my` / `opp`).
 - `opp_key_player` holds one row per (game, role, slot), where role is passer / rusher / receiver / defender and slot 1 is their leader. It stores name, position, class, OVR, season-to-date stats, and `vs_*` columns for that player's line against you. `queries.games` flattens the leaders onto each game row as `opp_top_passer_*`, `opp_top_rusher_*`, `opp_top_rec_by_catches_*`, `opp_top_rec_by_yards_*` and so on. `queries.opp_key_players` returns the long table.
 - `player_game_<category>` tables hold box scores. Season and career totals are **computed** in `queries.player_stats`, never stored, so they can't drift.
-- `player_rating` uses a long format: (player, season, phase, attribute, value). This lets you snapshot any ratings at preseason, midseason or postseason and model progression.
+- `player_rating` uses a long format: (player, season, phase, attribute, value). This lets you snapshot any ratings at preseason or postseason and model progression.
 
 ### Adding a stat
 

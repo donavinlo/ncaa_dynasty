@@ -98,14 +98,16 @@ describe("functions", () => {
       .toMatchObject({ carried_over: 0 });
   });
 
-  it("save_ratings replaces a snapshot and syncs roster OVR after preseason", async () => {
+  it("save_ratings replaces a snapshot, syncs roster OVR after the season, and refuses midseason", async () => {
     const { s1, qb } = await seasonWithPlayers();
     await db.query("select public.save_ratings($1, $2, 'preseason', $3)", [qb, s1, { Overall: 80, Speed: 88 }]);
     expect(await one("select overall from player_season where player_id = $1", [qb])).toEqual({ overall: 75 });
-    const { n } = await one<{ n: number }>("select public.save_ratings($1, $2, 'midseason', $3) as n",
+    const { n } = await one<{ n: number }>("select public.save_ratings($1, $2, 'postseason', $3) as n",
       [qb, s1, { Overall: 83, Speed: null, Awareness: 71 }]);
     expect(n).toBe(2);
     expect(await one("select overall from player_season where player_id = $1", [qb])).toEqual({ overall: 83 });
+    await expect(db.query("select public.save_ratings($1, $2, 'midseason', $3)", [qb, s1, { Overall: 81 }]))
+      .rejects.toThrow(/player_rating_phase_check/);
   });
 
   it("replace_opp_key_players numbers slots and replaces only that role", async () => {
