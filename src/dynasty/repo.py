@@ -313,7 +313,7 @@ def add_all_american(
 # Games
 # ---------------------------------------------------------------------------
 GAME_FIELDS = [
-    "week", "opponent_team_id", "location", "game_type", "is_conference_game",
+    "week", "opponent_team_id", "location", "game_type", "is_conference_game", "is_rivalry_game",
     "my_score", "opp_score", "overtimes", "my_rank", "notes",
 ]
 
@@ -321,6 +321,7 @@ GAME_FIELDS = [
 def save_game(conn: sqlite3.Connection, season_id: int, data: Mapping[str, Any], game_id: int | None = None) -> int:
     values = {k: clean(data.get(k)) for k in GAME_FIELDS}
     values["is_conference_game"] = int(bool(values["is_conference_game"]))
+    values["is_rivalry_game"] = int(bool(values["is_rivalry_game"]))
     values["overtimes"] = values["overtimes"] or 0
     year = conn.execute("SELECT year FROM season WHERE season_id = ?", (season_id,)).fetchone()[0]
     with conn:

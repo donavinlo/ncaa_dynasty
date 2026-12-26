@@ -1,7 +1,7 @@
 // What the Enter game page sends, run against the real migrations.
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CATEGORIES, OPP_ROLES } from "../src/domain";
+import { CATEGORIES, GAME_TYPES, OPP_ROLES } from "../src/domain";
 import { categoryByKey, prepareKeyPlayers, preparePlayerStats } from "../src/lib/games";
 import { ALLOWED, actAs, freshDb } from "./db";
 
@@ -27,6 +27,16 @@ describe("Enter game saves", () => {
   it("a second game in the same week names the constraint the page looks for", async () => {
     await expect(db.query("insert into game (season_id, week, opponent_team_id, location) values ($1, 1, $2, 'away')",
       [ids.season, ids.opp])).rejects.toThrow(/game_season_id_week_key/);
+  });
+
+  it("accepts every game type the page offers, and the rivalry flag", async () => {
+    for (const [i, type] of GAME_TYPES.entries()) {
+      await db.query(`insert into game (season_id, week, opponent_team_id, location, game_type, is_rivalry_game)
+        values ($1, $2, $3, 'neutral', $4, true)`, [ids.season, 10 + i, ids.opp, type]);
+    }
+    expect(await one("select count(*)::int as n from game where is_rivalry_game")).toEqual({ n: GAME_TYPES.length });
+    expect(await one("select is_rivalry_game from game where week = 1")).toEqual({ is_rivalry_game: false });
+    await expect(db.query("update game set game_type = 'playoff' where week = 1")).rejects.toThrow(/game_game_type_check/);
   });
 
   it("every role's prepared key players load", async () => {

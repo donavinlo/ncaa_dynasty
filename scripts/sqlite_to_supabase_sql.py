@@ -24,7 +24,8 @@ TABLES = [
     "award", "all_american",
 ]
 # 0/1 in SQLite, boolean in Postgres.
-BOOLEAN_COLUMNS = {("team", "is_custom"), ("player_season", "redshirting"), ("game", "is_conference_game")}
+BOOLEAN_COLUMNS = {("team", "is_custom"), ("player_season", "redshirting"), ("game", "is_conference_game"),
+                   ("game", "is_rivalry_game")}
 # Identity columns whose sequences must continue after the imported ids.
 IDENTITIES = {"team": "team_id", "season": "season_id", "player": "player_id", "game": "game_id",
               "award": "award_id"}

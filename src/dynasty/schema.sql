@@ -95,8 +95,10 @@ CREATE TABLE IF NOT EXISTS game (
     opponent_team_id   INTEGER NOT NULL REFERENCES team(team_id),
     location           TEXT NOT NULL CHECK (location IN ('home', 'away', 'neutral')),
     game_type          TEXT NOT NULL DEFAULT 'regular'
-                       CHECK (game_type IN ('regular', 'conference_championship', 'bowl', 'playoff')),
+                       CHECK (game_type IN ('regular', 'conference_championship', 'bowl', 'playoff_first_round',
+                                             'playoff_quarterfinal', 'playoff_semifinal', 'national_championship')),
     is_conference_game INTEGER NOT NULL DEFAULT 0 CHECK (is_conference_game IN (0, 1)),
+    is_rivalry_game    INTEGER NOT NULL DEFAULT 0 CHECK (is_rivalry_game IN (0, 1)),
     my_score           INTEGER CHECK (my_score >= 0),     -- NULL = not played yet
     opp_score          INTEGER CHECK (opp_score >= 0),
     overtimes          INTEGER NOT NULL DEFAULT 0 CHECK (overtimes >= 0),

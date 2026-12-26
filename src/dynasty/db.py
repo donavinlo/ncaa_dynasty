@@ -99,6 +99,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         with conn:
             conn.execute("ALTER TABLE opp_key_player ADD COLUMN archetype TEXT")
 
+    if "is_rivalry_game" not in {r["name"] for r in conn.execute("PRAGMA table_info(game)")}:
+        with conn:
+            conn.execute("ALTER TABLE game ADD COLUMN is_rivalry_game INTEGER NOT NULL DEFAULT 0 "
+                         "CHECK (is_rivalry_game IN (0, 1))")
+
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(game_opponent_scouting)")}
     if "top_passer_name" not in cols:
         return

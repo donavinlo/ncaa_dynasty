@@ -55,6 +55,7 @@ with st.form(f"game_form_{game_id}"):
     game_type = c[3].selectbox("Game type", domain.GAME_TYPES,
                                index=_index(domain.GAME_TYPES, g.get("game_type", "regular")))
     is_conf = c[3].checkbox("Conference game", value=bool(g.get("is_conference_game", 0)))
+    is_rival = c[3].checkbox("Rivalry game", value=bool(g.get("is_rivalry_game", 0)))
 
     c = st.columns(4)
     my_score = c[0].number_input(f"{season.my_team} score", min_value=0, step=1, value=g.get("my_score"),
@@ -74,7 +75,7 @@ if submitted:
         try:
             gid = repo.save_game(conn, sid, {
                 "week": week, "opponent_team_id": opp_id, "location": location, "game_type": game_type,
-                "is_conference_game": is_conf, "my_score": my_score, "opp_score": opp_score,
+                "is_conference_game": is_conf, "is_rivalry_game": is_rival, "my_score": my_score, "opp_score": opp_score,
                 "overtimes": overtimes, "my_rank": my_rank, "notes": notes,
             }, game_id)
         except Exception as e:  # noqa: BLE001

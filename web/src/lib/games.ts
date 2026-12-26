@@ -1,6 +1,6 @@
 // Game entry rules that don't need the database, so they can be unit tested:
 // labels, cleaning rows before a save, and the archetype matchup board.
-import { CATEGORIES, OPP_PLAYER_STATS, OPP_ROLES, findArchetype, matchupNotes, positionFamily } from "../domain";
+import { CATEGORIES, GAME_TYPES, OPP_PLAYER_STATS, OPP_ROLES, findArchetype, matchupNotes, positionFamily } from "../domain";
 import type { ArchetypeRef, OppRole, StatCategory } from "../domain";
 import type { RosterRow } from "./types";
 
@@ -10,8 +10,9 @@ export interface Game {
   week: number;
   opponent_team_id: number;
   location: "home" | "away" | "neutral";
-  game_type: "regular" | "conference_championship" | "bowl" | "playoff";
+  game_type: (typeof GAME_TYPES)[number];
   is_conference_game: boolean;
+  is_rivalry_game: boolean;
   my_score: number | null;
   opp_score: number | null;
   overtimes: number;

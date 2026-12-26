@@ -94,8 +94,21 @@ export const GAME_TYPES = [
   "regular",
   "conference_championship",
   "bowl",
-  "playoff"
+  "playoff_first_round",
+  "playoff_quarterfinal",
+  "playoff_semifinal",
+  "national_championship"
 ] as const;
+
+export const GAME_TYPE_LABELS: Record<(typeof GAME_TYPES)[number], string> = {
+  regular: "Regular season",
+  conference_championship: "Conference championship",
+  bowl: "Bowl",
+  playoff_first_round: "Playoff: first round",
+  playoff_quarterfinal: "Playoff: quarterfinal",
+  playoff_semifinal: "Playoff: semifinal",
+  national_championship: "Playoff: national championship",
+};
 
 export const RATING_PHASES = [
   "preseason",

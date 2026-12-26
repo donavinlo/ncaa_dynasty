@@ -40,7 +40,10 @@ ACQUIRED_VIA = ["initial_roster", "recruit", "transfer", "walk_on"]
 DEPARTURE_REASONS = ["graduated", "drafted", "transferred", "other"]
 
 LOCATIONS = ["home", "away", "neutral"]
-GAME_TYPES = ["regular", "conference_championship", "bowl", "playoff"]
+GAME_TYPES = [
+    "regular", "conference_championship", "bowl",
+    "playoff_first_round", "playoff_quarterfinal", "playoff_semifinal", "national_championship",
+]
 RATING_PHASES = ["preseason", "midseason", "postseason"]
 ALL_AMERICAN_TEAMS = ["first", "second", "third", "freshman", "conference"]
 AWARD_RESULTS = ["winner", "finalist", "semifinalist"]
