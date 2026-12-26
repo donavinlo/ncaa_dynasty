@@ -38,8 +38,10 @@ describe("schema matches the domain config", () => {
 
 describe("row-level security", () => {
   it("only allowlisted users see or change data", async () => {
+    // Logged-out visitors have no table privileges at all.
     await actAs(db, "anon");
-    expect((await db.query("select * from team")).rows).toHaveLength(0);
+    await expect(db.query("select * from team")).rejects.toThrow(/permission denied/);
+    await expect(db.query("select * from roster_view")).rejects.toThrow(/permission denied/);
     await expect(db.query("select public.add_team('Nope U', 2026)")).rejects.toThrow(/permission denied/);
 
     await actAs(db, "authenticated", STRANGER);

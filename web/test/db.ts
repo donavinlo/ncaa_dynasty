@@ -22,13 +22,9 @@ export async function freshDb(): Promise<PGlite> {
   for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   }
-  // Supabase's default grants on the public schema (policies then decide what each user sees).
-  await db.exec(`
-    grant usage on schema public to anon, authenticated;
-    grant all on all tables in schema public to anon, authenticated;
-    grant all on all sequences in schema public to anon, authenticated;
-    insert into public.allowed_user (user_id) values ('${ALLOWED}');
-  `);
+  // Like a new Supabase project, the API roles get no table privileges by default: the
+  // migrations must grant what the app needs (see 20261226000200_grants.sql).
+  await db.exec(`insert into public.allowed_user (user_id) values ('${ALLOWED}');`);
   return db;
 }
 
