@@ -73,7 +73,7 @@ Rate stats (cmp %, passer rating, YPC) and the opponent split analysis are compu
 
 Each phase ends with something usable on the live site.
 
-**Progress:** phases 0 and 1 are built and tested (Dec 26, 2026). They go live once the one-time setup below is done. Next: phase 2, Enter game.
+**Progress:** phases 0 and 1 are live (Dec 26, 2026). Phase 2, Enter game, is built on branch `phase-2-enter-game` and needs no database migration. Next: phase 3, Player profile.
 
 | # | Phase | Done when |
 | --- | --- | --- |

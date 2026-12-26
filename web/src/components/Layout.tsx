@@ -4,6 +4,7 @@ import { useSeason } from "./SeasonContext";
 const NAV = [
   { to: "/", label: "Overview", end: true },
   { to: "/roster", label: "Roster" },
+  { to: "/games", label: "Games" },
   { to: "/setup", label: "Setup" },
 ];
 

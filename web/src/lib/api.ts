@@ -3,6 +3,8 @@ import { POSITIONS, nextClassYear } from "../domain";
 import { supabase, unwrap } from "./supabase";
 import { PLAYER_FIELDS, PLAYER_SEASON_FIELDS } from "./types";
 import type { RosterRow, Season, TeamYear } from "./types";
+import { categoryByKey } from "./games";
+import type { Game, GameInput, GameRow, OppKeyPlayer } from "./games";
 
 // --- Seasons and teams ------------------------------------------------------
 export async function seasons(): Promise<Season[]> {
@@ -107,4 +109,70 @@ export async function rolloverRoster(fromSeasonId: number, toSeasonId: number) {
   return unwrap(await supabase.rpc("rollover_roster",
     { p_from_season_id: fromSeasonId, p_to_season_id: toSeasonId })) as
     { carried_over: number; graduated: number; skipped_departed: number };
+}
+
+// --- Games --------------------------------------------------------------------
+export async function games(seasonId: number): Promise<GameRow[]> {
+  const rows = unwrap(await supabase.from("game").select("*, team(name)").eq("season_id", seasonId).order("week"));
+  return (rows as (Game & { team: { name: string } | null })[])
+    .map(({ team, ...g }) => ({ ...g, opponent: team?.name ?? "?" }));
+}
+
+/** Insert a game (no id) or update one. Returns its id. */
+export async function saveGame(seasonId: number, data: GameInput, gameId?: number): Promise<number> {
+  if (gameId) {
+    unwrap(await supabase.from("game").update(data).eq("game_id", gameId));
+    return gameId;
+  }
+  const row = unwrap(await supabase.from("game").insert({ ...data, season_id: seasonId }).select("game_id").single());
+  return (row as unknown as { game_id: number }).game_id;
+}
+
+/** Deletes the game and everything entered for it (the tables cascade). */
+export async function deleteGame(gameId: number) {
+  unwrap(await supabase.from("game").delete().eq("game_id", gameId));
+}
+
+export async function scouting(gameId: number): Promise<Record<string, unknown> | null> {
+  return unwrap(await supabase.from("game_opponent_scouting").select("*").eq("game_id", gameId).maybeSingle());
+}
+
+export async function saveScouting(gameId: number, values: Record<string, unknown>) {
+  unwrap(await supabase.from("game_opponent_scouting").upsert({ ...values, game_id: gameId }));
+}
+
+export type TeamStats = Record<"my" | "opp", Record<string, number | null>>;
+
+export async function teamStats(gameId: number): Promise<TeamStats> {
+  const rows = unwrap(await supabase.from("team_game_stats").select("*").eq("game_id", gameId)) as
+    ({ side: "my" | "opp" } & Record<string, number | null>)[];
+  const out: TeamStats = { my: {}, opp: {} };
+  for (const r of rows) out[r.side] = r;
+  return out;
+}
+
+export async function saveTeamStats(gameId: number, stats: TeamStats) {
+  const rows = (["my", "opp"] as const).map((side) => ({ ...stats[side], game_id: gameId, side }));
+  unwrap(await supabase.from("team_game_stats").upsert(rows));
+}
+
+export async function oppKeyPlayers(gameId: number): Promise<OppKeyPlayer[]> {
+  return unwrap(await supabase.from("opp_key_player").select("*").eq("game_id", gameId).order("role").order("slot"));
+}
+
+export async function replaceOppKeyPlayers(gameId: number, role: string, rows: Record<string, unknown>[]) {
+  return unwrap(await supabase.rpc("replace_opp_key_players", { p_game_id: gameId, p_role: role, p_rows: rows })) as number;
+}
+
+export type PlayerStatRow = { player_id: number; player: { first_name: string; last_name: string } | null } &
+  Record<string, number | null>;
+
+export async function playerGameStats(category: string, gameId: number): Promise<PlayerStatRow[]> {
+  return unwrap(await supabase.from(`player_game_${categoryByKey(category).key}`)
+    .select("*, player(first_name, last_name)").eq("game_id", gameId));
+}
+
+export async function replacePlayerGameStats(category: string, gameId: number, rows: Record<string, number>[]) {
+  return unwrap(await supabase.rpc("replace_player_game_stats",
+    { p_category: category, p_game_id: gameId, p_rows: rows })) as number;
 }

@@ -11,6 +11,7 @@ import { HomePage } from "./pages/HomePage";
 // Pages with data grids load on first visit, so the login screen stays small.
 const RosterPage = lazy(() => import("./pages/RosterPage").then((m) => ({ default: m.RosterPage })));
 const SetupPage = lazy(() => import("./pages/SetupPage").then((m) => ({ default: m.SetupPage })));
+const GamePage = lazy(() => import("./pages/GamePage").then((m) => ({ default: m.GamePage })));
 const page = (el: ReactNode) => <Suspense fallback={<p>Loading…</p>}>{el}</Suspense>;
 
 // Hash URLs (#/roster) because GitHub Pages can't send other paths to the app.
@@ -20,6 +21,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: "roster", element: page(<RosterPage />) },
+      { path: "games", element: page(<GamePage />) },
       { path: "setup", element: page(<SetupPage />) },
     ],
   },
