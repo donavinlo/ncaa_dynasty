@@ -48,7 +48,8 @@ export function RosterPage() {
   const rollover = useMutation({
     mutationFn: () => api.rolloverRoster(prev!.season_id, sid!),
     onSuccess: (r) => {
-      setMessage(`Carried over ${r.carried_over} players; ${r.graduated} graduated.`);
+      setMessage(`Carried over ${r.carried_over} players; ${r.graduated} graduated. Anyone switch positions over the `
+        + "offseason? Tap his Pos cell to change it; his past seasons keep the old position.");
       refresh();
     },
   });
@@ -65,11 +66,24 @@ export function RosterPage() {
     },
   });
 
+  // Last season's position per player, to show who moved.
+  const prevPosition = useMemo(() => new Map((prevQ.data ?? []).map((r) => [r.player_id, r.position])), [prevQ.data]);
+
   const columns = useMemo<ColDef<RosterRow>[]>(() => [
     // Only the last name is pinned, so a phone still has room for the other columns.
     { field: "last_name", headerName: "Last", pinned: "left", width: 110 },
     { field: "first_name", headerName: "First", width: 105 },
-    { field: "position", headerName: "Pos", width: 80, ...select({ values: POSITIONS, nullable: false }) },
+    {
+      field: "position", headerName: "Pos", width: 96, ...select({ values: POSITIONS, nullable: false }),
+      valueFormatter: (p) => {
+        const was = prevPosition.get(p.data?.player_id ?? -1);
+        return was && was !== p.value ? `${p.value} ← ${was}` : (p.value ?? "");
+      },
+      tooltip: (p) => {
+        const was = prevPosition.get(p.data?.player_id ?? -1);
+        return was && was !== p.value ? `Moved from ${was} (his ${prev?.year} position)` : null;
+      },
+    },
     { field: "jersey", headerName: "#", width: 70, ...numberCol(0, 99) },
     { field: "class_year", headerName: "Class", width: 90, ...select({ values: CLASS_YEARS, nullable: false }) },
     { field: "redshirting", headerName: "RS", width: 70, cellDataType: "boolean",
@@ -99,7 +113,7 @@ export function RosterPage() {
       valueFormatter: (p) => (p.value ? nice(p.value) : "") },
     { field: "departure_reason", headerName: "Departure", width: 120, ...select({ values: DEPARTURE_REASONS }),
       headerTooltip: "Set when someone is drafted or transfers out so he isn't carried into next season" },
-  ], []);
+  ], [prevPosition, prev?.year]);
 
   function onCellValueChanged(e: CellValueChangedEvent<RosterRow>) {
     const field = e.colDef.field as keyof RosterRow;
@@ -111,6 +125,14 @@ export function RosterPage() {
       return;
     }
     saveCell.mutate({ row: e.data, field, value });
+    // A new position can make the archetype meaningless (a WR Speedster moved to CB). Clear it so a fitting one
+    // gets picked; moves within a family (LEDG to REDG) keep it. Clearing goes through this same save path.
+    if (field === "position" && e.data.archetype && !findArchetype(String(value), e.data.archetype)) {
+      const old = e.data.archetype;
+      e.node.setDataValue("archetype", null);
+      setMessage(`Moved ${e.data.first_name} ${e.data.last_name} to ${value}. ${old} isn't a ${value} archetype, so it was `
+        + "cleared: pick a new one in the Archetype column.");
+    }
   }
 
   if (!season) {
@@ -128,7 +150,8 @@ export function RosterPage() {
       {returners.length > 0 && (
         <Notice>
           <strong>{returners.length} returning players</strong> from {prev!.year} aren't on this roster yet.
-          Carrying them over keeps position, jersey, OVR, dev trait and archetype, and advances their class.{" "}
+          Carrying them over keeps position, jersey, OVR, dev trait and archetype, and advances their class. Position
+          changes come after: tap a player's Pos cell.{" "}
           <button className="primary" disabled={rollover.isPending} onClick={() => rollover.mutate()}>
             Carry over returning players
           </button>
