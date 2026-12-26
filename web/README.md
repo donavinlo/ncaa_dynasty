@@ -34,6 +34,34 @@ uv run python scripts/sqlite_to_supabase_sql.py data/dynasty.db > dynasty_import
 
 Paste `dynasty_import.sql` into the Supabase SQL editor and run it. It **replaces** everything in Supabase with the SQLite copy and keeps every id, so run it again at cutover. The file holds your data: delete it afterward, and don't commit it. If your database lives elsewhere (see `local_settings.toml`), pass that path instead.
 
+## Two databases: production and dev
+
+| Copy of the app | Database | Where its settings live |
+| --- | --- | --- |
+| Live site (`github.io`) | **Production** project: your real dynasty | Repo Actions variables |
+| `npm run dev` on your computer | **Dev** project: demo data you can break | `web/.env.development.local` (git-ignored) |
+| `npm test`, `uv run pytest`, GitHub checks | A throwaway in-memory database per test run | Nothing to configure |
+
+The dev server shows a yellow **DEV** bar. A red bar means it has no `VITE_DB_LABEL` and could be pointed at production: fix `web/.env.development.local` before clicking anything.
+
+**Setting up the dev project:** follow "One-time setup → Supabase" above for a second project named `ncaa-dynasty-dev` (paste every file in `supabase/migrations/` in order, create a user, allowlist it, turn off sign-ups). Then load the demo dynasty into it:
+
+```bash
+uv run python -m dynasty.demo                                    # writes data/demo.db
+uv run python scripts/sqlite_to_supabase_sql.py data/demo.db > demo_import.sql
+```
+
+Paste `demo_import.sql` into the **dev** project's SQL editor and run it. Re-run it any time to reset dev to a clean demo.
+
+### Making a change
+
+1. Work on a branch. Try it with `npm run dev` against the dev project.
+2. **Database change?** Add a new numbered file to `supabase/migrations/` (never edit one that's already been run). `npm test` runs it in PGlite. Then run it in the **dev** project's SQL editor and try the app.
+3. Open a pull request. GitHub runs the Python tests, type-check, web tests and build; nothing deploys.
+4. Before merging, run any new migration in the **production** project's SQL editor. Then merge: the live site redeploys in about two minutes.
+
+Run migrations before merging because the new site may expect the new tables. Migrations should only add (new tables, columns or functions), so the old site keeps working if it loads first.
+
 ## Developing
 
 Needs Node 22 (`nvm use` reads [.nvmrc](../.nvmrc)).
@@ -41,9 +69,9 @@ Needs Node 22 (`nvm use` reads [.nvmrc](../.nvmrc)).
 ```bash
 cd web
 npm install
-cp .env.example .env.local   # fill in your Supabase URL and anon key
-npm run dev                  # http://localhost:5173/ncaa_dynasty/
-npm test                     # domain logic + the SQL migrations in PGlite (Postgres in WebAssembly)
+cp .env.example .env.development.local   # fill in your DEV project's URL and key
+npm run dev                              # http://localhost:5173/ncaa_dynasty/
+npm test                                 # domain logic + the SQL migrations in PGlite (Postgres in WebAssembly)
 npm run build
 ```
 

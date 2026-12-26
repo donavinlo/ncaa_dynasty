@@ -2,6 +2,7 @@ import { Suspense, lazy } from "react";
 import type { ReactNode } from "react";
 import { RouterProvider, createHashRouter } from "react-router";
 import { AuthGate } from "./components/AuthGate";
+import { DbBanner } from "./components/DbBanner";
 import { Layout } from "./components/Layout";
 import { SeasonProvider } from "./components/SeasonContext";
 import { HomePage } from "./pages/HomePage";
@@ -26,10 +27,13 @@ const router = createHashRouter([
 
 export function App() {
   return (
-    <AuthGate>
-      <SeasonProvider>
-        <RouterProvider router={router} />
-      </SeasonProvider>
-    </AuthGate>
+    <>
+      <DbBanner />
+      <AuthGate>
+        <SeasonProvider>
+          <RouterProvider router={router} />
+        </SeasonProvider>
+      </AuthGate>
+    </>
   );
 }

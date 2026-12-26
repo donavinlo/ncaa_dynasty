@@ -1,4 +1,5 @@
-# Builds web/ and publishes it to GitHub Pages on every push to main that touches the app.
+# Pull requests into main: type-check, test and build (nothing is deployed).
+# Pushes to main: the same checks, then publish web/ to GitHub Pages.
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions", and add the Actions variables
 # VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions → Variables).
 name: Deploy web app
@@ -6,7 +7,9 @@ name: Deploy web app
 on:
   push:
     branches: [main]
-    paths: ["web/**", "supabase/**", ".github/workflows/deploy-web.yml"]
+    paths: ["web/**", "supabase/**", "scripts/**", ".github/workflows/deploy-web.yml"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +34,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # uv runs the Python tests and lets the SQLite-import test run instead of skipping.
+      - uses: astral-sh/setup-uv@v6
+      - name: Python tests
+        run: uv run pytest -q
+        working-directory: .
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -39,10 +47,12 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: web/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

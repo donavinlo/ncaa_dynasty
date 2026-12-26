@@ -42,6 +42,11 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-si
   border: 1px solid var(--border); border-radius: var(--radius);
 }
 
+/* Which database a non-production copy is using (DbBanner) */
+.db-banner { padding: 0.4rem 1rem; font-size: 0.85rem; font-weight: 600; text-align: center; }
+.db-banner-dev { background: #f2a600; color: #1c2330; }
+.db-banner-danger { background: var(--error); color: #fff; }
+
 /* Building blocks */
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
