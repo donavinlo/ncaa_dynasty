@@ -9,7 +9,7 @@ import type { SelectEditorParams } from "../components/SelectCellEditor";
 import { useSeason } from "../components/SeasonContext";
 import { Card, ErrorNote, Notice, numOrNull } from "../components/ui";
 import {
-  CATEGORIES, CLASS_YEARS, DEFENSE_STYLES, GAME_TYPES, GAME_TYPE_LABELS, LOCATIONS, OFFENSE_STYLES, OPP_PLAYER_STATS, OPP_ROLES,
+  CATEGORIES, CLASS_YEARS, DEFENSE_STYLES, GAME_TYPES, GAME_TYPE_LABELS, LOCATIONS, OFFENSE_STYLES, OPP_PLAYER_STATS, OPP_ROLES, WEATHER,
   SCOUTING_FIELDS, TEAM_STATS, archetypesFor, findArchetype, formatMmss, parseMmss,
 } from "../domain";
 import type { OppRole, ScoutingField } from "../domain";
@@ -63,6 +63,7 @@ function GameForm({ season, game, games, onSaved }: {
     week: str(game?.week ?? nextWeek(games)), opponent: str(game?.opponent_team_id), custom: "",
     location: game?.location ?? "home", game_type: game?.game_type ?? "regular",
     is_conference_game: game?.is_conference_game ?? false, is_rivalry_game: game?.is_rivalry_game ?? false,
+    weather: game?.weather ?? "",
     my_score: str(game?.my_score),
     opp_score: str(game?.opp_score), overtimes: str(game?.overtimes ?? 0), my_rank: str(game?.my_rank),
     opp_rank: str(game?.opp_rank),
@@ -77,7 +78,7 @@ function GameForm({ season, game, games, onSaved }: {
       const data: GameInput = {
         week: Number(f.week), opponent_team_id: opp, location: f.location as GameInput["location"],
         game_type: f.game_type as GameInput["game_type"], is_conference_game: f.is_conference_game,
-        is_rivalry_game: f.is_rivalry_game,
+        is_rivalry_game: f.is_rivalry_game, weather: f.weather || null,
         my_score: numOrNull(f.my_score), opp_score: numOrNull(f.opp_score), overtimes: numOrNull(f.overtimes) ?? 0,
         my_rank: numOrNull(f.my_rank), notes: f.notes.trim() || null,
       };
@@ -124,6 +125,13 @@ function GameForm({ season, game, games, onSaved }: {
         <label>Location
           <select value={f.location} onChange={set("location")}>
             {LOCATIONS.map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </label>
+        <label>Weather
+          <select value={f.weather} onChange={set("weather")}>
+            <option value="">—</option>
+            {f.weather && !WEATHER.includes(f.weather) && <option>{f.weather}</option>}
+            {WEATHER.map((w) => <option key={w}>{w}</option>)}
           </select>
         </label>
         <label>Game type

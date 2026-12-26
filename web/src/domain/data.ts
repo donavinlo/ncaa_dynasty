@@ -100,6 +100,19 @@ export const GAME_TYPES = [
   "national_championship"
 ] as const;
 
+/** Conditions during the game. Stored as text, so this list can change freely. */
+export const WEATHER: string[] = [
+  "Clear",
+  "Cloudy",
+  "Rain",
+  "Heavy rain",
+  "Snow",
+  "Heavy snow",
+  "Windy",
+  "Fog",
+  "Dome",
+];
+
 export const GAME_TYPE_LABELS: Record<(typeof GAME_TYPES)[number], string> = {
   regular: "Regular season",
   conference_championship: "Conference championship",

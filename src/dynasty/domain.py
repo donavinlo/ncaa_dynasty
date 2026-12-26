@@ -44,6 +44,7 @@ GAME_TYPES = [
     "regular", "conference_championship", "bowl",
     "playoff_first_round", "playoff_quarterfinal", "playoff_semifinal", "national_championship",
 ]
+WEATHER = ["Clear", "Cloudy", "Rain", "Heavy rain", "Snow", "Heavy snow", "Windy", "Fog", "Dome"]
 RATING_PHASES = ["preseason", "midseason", "postseason"]
 ALL_AMERICAN_TEAMS = ["first", "second", "third", "freshman", "conference"]
 AWARD_RESULTS = ["winner", "finalist", "semifinalist"]

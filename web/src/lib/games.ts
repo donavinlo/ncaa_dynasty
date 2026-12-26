@@ -13,6 +13,7 @@ export interface Game {
   game_type: (typeof GAME_TYPES)[number];
   is_conference_game: boolean;
   is_rivalry_game: boolean;
+  weather: string | null;
   my_score: number | null;
   opp_score: number | null;
   overtimes: number;

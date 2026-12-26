@@ -313,7 +313,7 @@ def add_all_american(
 # Games
 # ---------------------------------------------------------------------------
 GAME_FIELDS = [
-    "week", "opponent_team_id", "location", "game_type", "is_conference_game", "is_rivalry_game",
+    "week", "opponent_team_id", "location", "game_type", "is_conference_game", "is_rivalry_game", "weather",
     "my_score", "opp_score", "overtimes", "my_rank", "notes",
 ]
 

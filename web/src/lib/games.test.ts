@@ -8,7 +8,7 @@ import type { RosterRow } from "./types";
 
 const game = (over: Partial<GameRow> = {}): GameRow => ({
   game_id: 1, season_id: 1, week: 3, opponent_team_id: 9, location: "away", game_type: "regular",
-  is_conference_game: false, is_rivalry_game: false, my_score: null, opp_score: null, overtimes: 0, my_rank: null, notes: null,
+  is_conference_game: false, is_rivalry_game: false, weather: null, my_score: null, opp_score: null, overtimes: 0, my_rank: null, notes: null,
   opponent: "Rival", opp_rank: null, ...over,
 });
 

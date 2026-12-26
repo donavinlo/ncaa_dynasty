@@ -35,7 +35,8 @@ describe("Enter game saves", () => {
         values ($1, $2, $3, 'neutral', $4, true)`, [ids.season, 10 + i, ids.opp, type]);
     }
     expect(await one("select count(*)::int as n from game where is_rivalry_game")).toEqual({ n: GAME_TYPES.length });
-    expect(await one("select is_rivalry_game from game where week = 1")).toEqual({ is_rivalry_game: false });
+    expect(await one("select is_rivalry_game, weather from game where week = 1")).toEqual({ is_rivalry_game: false, weather: null });
+    await db.query("update game set weather = 'Heavy snow' where week = 1");
     await expect(db.query("update game set game_type = 'playoff' where week = 1")).rejects.toThrow(/game_game_type_check/);
   });
 
